@@ -596,3 +596,27 @@ test("SEC-004 regression: RentalAgreementEditor sanitizes HTML before innerHTML 
   assert.equal(editorSrc.includes("innerHTML = defaultHtml"), false, "Must never assign raw defaultHtml to innerHTML");
   assert.equal(editorSrc.includes("innerHTML = e.target.value"), false, "Must never assign raw textarea input to innerHTML");
 });
+
+// Test 20 (Regression SEC-005): /api/auth/check-email does not enumerate accounts and trusts platform IP headers
+test("SEC-005 regression: check-email removes service_role oracle and getTrustedClientIp ignores spoofed XFF prefix", async () => {
+  const fs = await import("node:fs");
+  const { getTrustedClientIp } = await import("../src/lib/rate-limit.ts");
+
+  const routeSrc = fs.readFileSync(
+    new URL("../src/app/api/auth/check-email/route.ts", import.meta.url),
+    "utf8",
+  );
+  assert.equal(routeSrc.includes("getAdminClient"), false, "check-email must not query DB with service_role");
+  assert.equal(routeSrc.includes('.from("users")'), false, "check-email must not query public.users");
+
+  const headersSpoofed = new Headers({
+    "x-forwarded-for": "1.2.3.4, 198.51.100.10",
+    "x-vercel-forwarded-for": "203.0.113.42",
+  });
+  assert.equal(getTrustedClientIp(headersSpoofed), "203.0.113.42");
+
+  const headersXffOnly = new Headers({
+    "x-forwarded-for": "1.2.3.4, 198.51.100.10",
+  });
+  assert.equal(getTrustedClientIp(headersXffOnly), "198.51.100.10");
+});

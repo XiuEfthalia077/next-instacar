@@ -18,6 +18,31 @@ interface RateLimitResult {
 
 // Global cache map per Node process for sliding window
 const globalCache = new Map<string, number[]>();
+const MAX_CACHE_KEYS = 5000;
+
+/**
+ * Extracts the client IP from platform-trusted proxy headers first
+ * (Vercel / Cloudflare / reverse-proxy x-real-ip) instead of blindly
+ * trusting the leftmost spoofable x-forwarded-for entry.
+ */
+export function getTrustedClientIp(headers: Pick<Headers, "get">): string {
+  const vercelIp = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercelIp) return vercelIp;
+
+  const cfIp = headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+
+  const xff = headers.get("x-forwarded-for");
+  if (xff) {
+    const parts = xff.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+
+  return "anonymous";
+}
 
 // Account lockout tracker: email -> { attempts: number[], lockedUntil: number }
 interface LockoutEntry {
@@ -52,6 +77,10 @@ export function checkRateLimit(
   }
 
   validTimestamps.push(now);
+  if (globalCache.size >= MAX_CACHE_KEYS && !globalCache.has(key)) {
+    const firstKey = globalCache.keys().next().value;
+    if (firstKey !== undefined) globalCache.delete(firstKey);
+  }
   globalCache.set(key, validTimestamps);
 
   return {
