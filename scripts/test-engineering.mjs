@@ -498,3 +498,15 @@ test("past date bookings are permitted through validation with confirmation gate
   assert.equal(futureResult.allowed, true);
   assert.equal(futureResult.requiresConfirmation, false);
 });
+
+// Test 16 (Regression SEC-001): linkGuestBookingToAccountAction must never overwrite an existing user's password
+test("SEC-001 regression: linkGuestBookingToAccountAction forbids updateUserById password overwrite", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("../src/lib/actions/bookings.ts", import.meta.url), "utf8");
+  const start = src.indexOf("export async function linkGuestBookingToAccountAction");
+  assert.ok(start !== -1, "linkGuestBookingToAccountAction must exist");
+  const fnBody = src.slice(start);
+  assert.equal(fnBody.includes("updateUserById"), false, "Must never call auth.admin.updateUserById in guest link action");
+  assert.equal(fnBody.includes("listUsers"), false, "Must never enumerate auth users in guest link action");
+  assert.ok(fnBody.includes('.is("auth_id", null)'), "Must only link unclaimed (auth_id IS NULL) user profiles");
+});

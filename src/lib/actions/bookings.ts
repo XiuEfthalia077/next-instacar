@@ -2269,39 +2269,60 @@ export async function linkGuestBookingToAccountAction(formData: FormData) {
   const db = getAdminClient() ?? (await getSupabase());
   const supabase = await getSupabase();
 
-  // 1. Fetch booking to retrieve the documents the guest uploaded
-  const { data: booking } = await db
-    .from("bookings")
-    .select("id, user_id, primary_id_path, secondary_id_path, proof_billing_path")
-    .eq("id", bookingId)
+  // 1. Ensure this email is not already bound to an existing authenticated account
+  const { data: existingProfile } = await db
+    .from("users")
+    .select("id, auth_id")
+    .ilike("email", email)
     .maybeSingle();
 
-  // 2. Create or update Supabase Auth user
-  let authUserId: string | null = null;
+  if (existingProfile?.auth_id) {
+    flashRedirect(
+      "/login",
+      "error",
+      "An account with this email already exists. Please sign in with your existing password or reset it.",
+    );
+  }
+
+  // 2. Fetch booking to retrieve the documents the guest uploaded (only if owned by this guest profile)
+  const { data: booking } =
+    Number.isInteger(bookingId) && bookingId > 0 && existingProfile?.id
+      ? await db
+          .from("bookings")
+          .select("id, user_id, primary_id_path, secondary_id_path, proof_billing_path")
+          .eq("id", bookingId)
+          .eq("user_id", existingProfile.id)
+          .maybeSingle()
+      : { data: null };
+
+  // 3. Create a brand-new Supabase Auth user — never overwrite an existing user's password
   const { data: createdAuth, error: authErr } = await db.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
   });
 
-  if (createdAuth?.user) {
-    authUserId = createdAuth.user.id;
-  } else if (authErr?.message?.includes("already registered") || authErr?.message?.includes("already exists")) {
-    const { data: listUsers } = await db.auth.admin.listUsers();
-    const found = listUsers?.users?.find((u) => u.email?.toLowerCase() === email);
-    if (found) {
-      authUserId = found.id;
-      await db.auth.admin.updateUserById(found.id, { password });
+  if (!createdAuth?.user) {
+    const alreadyExists =
+      authErr?.message?.toLowerCase().includes("already registered") ||
+      authErr?.message?.toLowerCase().includes("already exists");
+    if (alreadyExists) {
+      flashRedirect(
+        "/login",
+        "error",
+        "An account with this email already exists. Please sign in with your existing password or reset it.",
+      );
     }
-  } else {
     flashRedirect(
       `/?guest_booking_id=${bookingId}&email=${encodeURIComponent(email)}&prompt_signup=1`,
       "error",
-      `Could not create account: ${authErr?.message}`,
+      `Could not create account: ${authErr?.message ?? "Unknown error"}`,
     );
   }
 
-  // 3. Link documents to public.users profile
+  const authUserId = createdAuth.user.id;
+
+  // 4. Link documents ONLY to an unclaimed (auth_id IS NULL) public.users profile
   const docUpdates: Record<string, unknown> = {
     auth_id: authUserId,
   };
@@ -2309,10 +2330,18 @@ export async function linkGuestBookingToAccountAction(formData: FormData) {
   if (booking?.secondary_id_path) docUpdates.secondary_id_url = booking.secondary_id_path;
   if (booking?.proof_billing_path) docUpdates.proof_of_billing_url = booking.proof_billing_path;
 
-  if (booking?.user_id) {
-    await db.from("users").update(docUpdates).eq("id", booking.user_id);
+  if (existingProfile?.id) {
+    await db
+      .from("users")
+      .update(docUpdates)
+      .eq("id", existingProfile.id)
+      .is("auth_id", null);
   } else {
-    await db.from("users").update(docUpdates).eq("email", email);
+    await db
+      .from("users")
+      .update(docUpdates)
+      .ilike("email", email)
+      .is("auth_id", null);
   }
 
   // 4. Sign in the new user to establish their session
