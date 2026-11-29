@@ -10,6 +10,7 @@ create policy car_schedules_read on public.car_schedules
   for select
   using (
     public.is_admin()
+    or public.is_staff()
     or exists (
       select 1
       from public.cars c

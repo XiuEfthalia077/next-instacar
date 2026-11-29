@@ -6,6 +6,9 @@
  */
 
 import nodemailer from "nodemailer";
+import { sanitizeMailAddress, sanitizeMailHeader } from "@/lib/security";
+
+export { sanitizeMailAddress, sanitizeMailHeader };
 
 export type MailResult = { ok: true } | { ok: false; error: string };
 
@@ -30,6 +33,8 @@ function getTransporter() {
     host: process.env.SMTP_HOST,
     port,
     secure: isSecure,
+    disableFileAccess: true,
+    disableUrlAccess: true,
     auth: {
       user: process.env.SMTP_USER,
       pass,
@@ -63,6 +68,13 @@ export async function sendMail(options: {
     return { ok: false, error: "SMTP is not configured." };
   }
 
+  const safeTo = sanitizeMailAddress(options.to);
+  if (!safeTo) {
+    return { ok: false, error: "Invalid recipient email address." };
+  }
+  const safeReplyTo = options.replyTo ? sanitizeMailAddress(options.replyTo) ?? undefined : undefined;
+  const safeSubject = sanitizeMailHeader(options.subject);
+
   const fromAddress =
     process.env.SMTP_FROM ||
     `"InstaCar Support" <${process.env.SMTP_USER}>`;
@@ -70,9 +82,9 @@ export async function sendMail(options: {
   try {
     const info = await getTransporter().sendMail({
       from: fromAddress,
-      to: options.to,
-      replyTo: options.replyTo,
-      subject: options.subject,
+      to: safeTo,
+      replyTo: safeReplyTo,
+      subject: safeSubject,
       html: options.html,
       text: options.text,
     });

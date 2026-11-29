@@ -10,6 +10,7 @@ import { requireRole } from "@/lib/auth";
 import { listBranches, listCars } from "@/lib/data/cars";
 import { siteContent } from "@/lib/data/misc";
 import { readFlash, searchParam } from "@/lib/flash";
+import { getAdminClient } from "@/lib/supabase-admin";
 
 export const instant = false;
 export const maxDuration = 60;
@@ -43,6 +44,7 @@ export default async function UserCarsPage({
       : undefined;
 
   const supabase = await import("@/lib/auth").then((m) => m.getSupabase());
+  const availabilityClient = getAdminClient() ?? supabase;
   const todayStr = new Date().toISOString().slice(0, 10);
 
   // Fetch branches, full active fleet, site content, and schedules
@@ -53,12 +55,12 @@ export default async function UserCarsPage({
         perPage: 500, // Fetch full fleet to support rich client-matching and counters
       }),
       siteContent(),
-      supabase
+      availabilityClient
         .from("bookings")
         .select("car_id, start_date, end_date, status")
         .in("status", ["Pending", "Confirmed", "Released"])
         .gte("end_date", todayStr),
-      supabase
+      availabilityClient
         .from("car_schedules")
         .select("car_id, start_date, end_date, reason")
         .gte("end_date", todayStr),

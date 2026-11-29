@@ -227,3 +227,24 @@ export function resolveTrustedOrigin(
 
   return fallbackOrigin;
 }
+
+/**
+ * Validates and normalizes an email address for SMTP envelope/headers,
+ * rejecting CRLF injection, display-name comments, or angle-bracket smuggling.
+ */
+export function sanitizeMailAddress(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 254) return null;
+  if (/[\r\n\0()<>",;:\\]/.test(trimmed)) return null;
+  if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+/**
+ * Strips CR, LF, and NUL bytes from single-line SMTP headers such as Subject.
+ */
+export function sanitizeMailHeader(raw: string): string {
+  return raw.replace(/[\r\n\0]+/g, " ").trim();
+}

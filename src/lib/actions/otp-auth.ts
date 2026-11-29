@@ -17,8 +17,38 @@ const emailSchema = z.string().email("Please enter a valid email address.");
 const otpSchema = z.string().regex(/^\d{6}$/, "Verification code must be exactly 6 digits.");
 const passwordSchema = z.string().min(6, "Password must be at least 6 characters long.");
 
+const MAX_OTP_ATTEMPTS = 5;
+
 function hashOtp(otp: string): string {
   return crypto.createHash("sha256").update(otp.trim()).digest("hex");
+}
+
+function safeEqualHex(a: string, b: string): boolean {
+  if (!/^[a-f0-9]+$/i.test(a) || !/^[a-f0-9]+$/i.test(b) || a.length !== b.length) {
+    return false;
+  }
+  const bufA = Buffer.from(a, "hex");
+  const bufB = Buffer.from(b, "hex");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function parseStoredUserOtp(
+  raw: string | null | undefined,
+): { attempts: number; hash: string } | null {
+  if (!raw || !raw.startsWith("otp:")) return null;
+  const rest = raw.slice(4);
+  const numberedMatch = /^(\d+):([a-f0-9]{64})$/i.exec(rest);
+  if (numberedMatch) {
+    return {
+      attempts: Number.parseInt(numberedMatch[1], 10),
+      hash: numberedMatch[2],
+    };
+  }
+  if (/^[a-f0-9]{64}$/i.test(rest)) {
+    return { attempts: 0, hash: rest };
+  }
+  return null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -60,12 +90,12 @@ export async function requestPasswordResetOtpAction(
   const hashedOtp = hashOtp(rawOtp);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 minutes
 
-  // Persist OTP in public.users table (guaranteed schema support)
+  // Persist OTP in public.users table (guaranteed schema support, with attempt counter)
   try {
     await client
       .from("users")
       .update({
-        reset_token: `otp:${hashedOtp}`,
+        reset_token: `otp:0:${hashedOtp}`,
         token_expiry: expiresAt,
       })
       .eq("email", email);
@@ -141,7 +171,9 @@ export async function verifyPasswordResetOtpAction(
   // Retrieve active unconsumed OTPs for this email from users table or password_resets
   let matchedOtpHash: string | null = null;
   let resetRecordId: number | null = null;
+  let currentAttempts = 0;
   let isExpired = false;
+  let isLocked = false;
 
   // 1. Check public.users table (direct, migration-independent)
   const { data: userProfile } = await client
@@ -150,55 +182,102 @@ export async function verifyPasswordResetOtpAction(
     .eq("email", email)
     .maybeSingle();
 
-  if (userProfile?.reset_token?.startsWith("otp:") && userProfile.token_expiry) {
-    if (new Date() > new Date(userProfile.token_expiry)) {
+  const parsedUserOtp = parseStoredUserOtp(userProfile?.reset_token);
+  if (parsedUserOtp && userProfile?.token_expiry) {
+    if (parsedUserOtp.attempts >= MAX_OTP_ATTEMPTS) {
+      isLocked = true;
+    } else if (new Date() > new Date(userProfile.token_expiry)) {
       isExpired = true;
     } else {
-      matchedOtpHash = userProfile.reset_token.replace(/^otp:/, "");
+      matchedOtpHash = parsedUserOtp.hash;
+      currentAttempts = parsedUserOtp.attempts;
     }
   }
 
-  // 2. Check password_resets fallback if not found in users
-  if (!matchedOtpHash && !isExpired) {
-    try {
-      const { data: records } = await client
-        .from("password_resets")
-        .select("id, otp_hash, attempts, expires_at, consumed_at")
-        .eq("email", email)
-        .is("consumed_at", null)
-        .order("created_at", { ascending: false })
-        .limit(1);
+  // 2. Check password_resets fallback / tracking record
+  try {
+    const { data: records } = await client
+      .from("password_resets")
+      .select("id, otp_hash, attempts, expires_at, consumed_at")
+      .eq("email", email)
+      .is("consumed_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1);
 
-      if (records && records.length > 0) {
-        const rec = records[0];
+    if (records && records.length > 0) {
+      const rec = records[0];
+      const recAttempts = Number(rec.attempts ?? 0);
+      resetRecordId = rec.id;
+      if (recAttempts >= MAX_OTP_ATTEMPTS) {
+        isLocked = true;
+        await client
+          .from("password_resets")
+          .update({ consumed_at: new Date().toISOString() })
+          .eq("id", rec.id);
+      } else if (!matchedOtpHash && !isExpired) {
         if (new Date() > new Date(rec.expires_at)) {
           isExpired = true;
         } else {
           matchedOtpHash = rec.otp_hash;
-          resetRecordId = rec.id;
+          currentAttempts = Math.max(currentAttempts, recAttempts);
         }
+      } else {
+        currentAttempts = Math.max(currentAttempts, recAttempts);
       }
-    } catch {
-      // Table may not exist
     }
+  } catch {
+    // Table may not exist
   }
 
-  if (isExpired) {
+  if (isLocked) {
+    await client
+      .from("users")
+      .update({ reset_token: null, token_expiry: null })
+      .eq("email", email);
     return {
-      error: "Verification code has expired. Please request a new code.",
+      error: "Too many failed attempts. Please request a new verification code.",
     };
   }
 
-  if (!matchedOtpHash) {
+  if (isExpired || !matchedOtpHash) {
     return {
-      error: "No active verification code found for this email. Please request a new code.",
+      error: "Invalid or expired verification code. Please check your email or request a new code.",
     };
   }
 
   const inputHash = hashOtp(otp);
 
-  if (inputHash !== matchedOtpHash) {
-    return { error: "Incorrect verification code. Please check your email and try again." };
+  if (!safeEqualHex(inputHash, matchedOtpHash)) {
+    const nextAttempts = currentAttempts + 1;
+    const lockedOut = nextAttempts >= MAX_OTP_ATTEMPTS;
+
+    await client
+      .from("users")
+      .update({
+        reset_token: lockedOut ? null : `otp:${nextAttempts}:${matchedOtpHash}`,
+        ...(lockedOut ? { token_expiry: null } : {}),
+      })
+      .eq("email", email);
+
+    if (resetRecordId) {
+      try {
+        await client
+          .from("password_resets")
+          .update({
+            attempts: nextAttempts,
+            ...(lockedOut ? { consumed_at: new Date().toISOString() } : {}),
+          })
+          .eq("id", resetRecordId);
+      } catch {
+        // Ignore if table does not exist
+      }
+    }
+
+    return {
+      error: lockedOut
+        ? "Too many failed attempts. Please request a new verification code."
+        : "Invalid or expired verification code. Please check your email or request a new code.",
+    };
   }
 
   // OTP verified! Generate random reset token
