@@ -18,6 +18,7 @@ import * as React from "react";
 import { LoadingButton } from "@/components/common/loading-button";
 import { saveRentalAgreementAction } from "@/lib/actions/profile";
 import { OFFICIAL_RENTAL_AGREEMENT } from "@/lib/constants/rental-agreement";
+import { sanitizeRichText } from "@/lib/sanitize-html";
 import { cn } from "@/lib/utils";
 
 type RentalAgreementEditorProps = {
@@ -27,15 +28,15 @@ type RentalAgreementEditorProps = {
 export function RentalAgreementEditor({
   initialContent,
 }: RentalAgreementEditorProps) {
-  const defaultHtml = initialContent || OFFICIAL_RENTAL_AGREEMENT;
+  const defaultHtml = sanitizeRichText(initialContent || OFFICIAL_RENTAL_AGREEMENT);
   const editorRef = React.useRef<HTMLDivElement>(null);
   const [htmlContent, setHtmlContent] = React.useState(defaultHtml);
   const [showCode, setShowCode] = React.useState(false);
 
-  // Sync initial content on mount
+  // Sync sanitized initial content on mount
   React.useEffect(() => {
     if (editorRef.current && defaultHtml) {
-      editorRef.current.innerHTML = defaultHtml;
+      editorRef.current.innerHTML = sanitizeRichText(defaultHtml);
     }
   }, [defaultHtml]);
 
@@ -168,9 +169,10 @@ export function RentalAgreementEditor({
         <textarea
           value={htmlContent}
           onChange={(e) => {
-            setHtmlContent(e.target.value);
+            const sanitized = sanitizeRichText(e.target.value);
+            setHtmlContent(sanitized);
             if (editorRef.current) {
-              editorRef.current.innerHTML = e.target.value;
+              editorRef.current.innerHTML = sanitized;
             }
           }}
           rows={11}

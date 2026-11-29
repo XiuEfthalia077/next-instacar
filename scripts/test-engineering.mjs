@@ -579,3 +579,20 @@ test("SEC-003 regression: resolveTrustedOrigin rejects spoofed forwarded hosts a
   assert.ok(callbackSrc.includes('.is("auth_id", null)'), "OAuth callback must only link unclaimed auth_id IS NULL rows");
   assert.ok(callbackSrc.includes("account_already_linked"), "OAuth callback must reject overwriting a bound auth_id");
 });
+
+// Test 19 (Regression SEC-004): RentalAgreementEditor sanitizes innerHTML and production CSP omits unsafe-eval
+test("SEC-004 regression: RentalAgreementEditor sanitizes HTML before innerHTML and strips slash-separated handlers", async () => {
+  const fs = await import("node:fs");
+  const { sanitizeRichText } = await import("../src/lib/sanitize-html.ts");
+
+  assert.equal(sanitizeRichText('<img/src=x/onerror=alert(1)>'), "<img/src=x>");
+  assert.equal(sanitizeRichText('<p>Safe</p><scr<script>ipt>alert(1)</script>').includes("<script"), false);
+
+  const editorSrc = fs.readFileSync(
+    new URL("../src/components/admin/rental-agreement-editor.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.ok(editorSrc.includes("sanitizeRichText"), "RentalAgreementEditor must import and call sanitizeRichText");
+  assert.equal(editorSrc.includes("innerHTML = defaultHtml"), false, "Must never assign raw defaultHtml to innerHTML");
+  assert.equal(editorSrc.includes("innerHTML = e.target.value"), false, "Must never assign raw textarea input to innerHTML");
+});

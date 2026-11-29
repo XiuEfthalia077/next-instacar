@@ -33,29 +33,27 @@ const DANGEROUS_TAGS = [
 
 /**
  * Sanitizes rich-text HTML (e.g. Rental Agreement) against Stored and Reflected XSS.
- * Removes executable script blocks, embeds, objects, event handlers (on*),
- * and dangerous URI schemes (javascript:, data:, vbscript:).
  */
 export function sanitizeRichText(html: string): string {
   if (!html) return "";
 
   let clean = html;
 
-  // 1. Strip dangerous tags and their contents
-  for (const tag of DANGEROUS_TAGS) {
-    const tagRegex = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "gi");
-    clean = clean.replace(tagRegex, "");
-    // Also catch self-closing or unclosed variants
-    const selfClosing = new RegExp(`<${tag}\\b[^>]*\\/?>`, "gi");
-    clean = clean.replace(selfClosing, "");
+  for (let pass = 0; pass < 2; pass++) {
+    for (const tag of DANGEROUS_TAGS) {
+      const tagRegex = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "gi");
+      clean = clean.replace(tagRegex, "");
+      const selfClosing = new RegExp(`<${tag}\\b[^>]*\\/?>`, "gi");
+      clean = clean.replace(selfClosing, "");
+    }
   }
 
-  // 2. Strip all inline event handlers (e.g., onload, onerror, onclick, onmouseover)
-  // Handles quotes, single quotes, and unquoted attribute values
-  clean = clean.replace(/\son[a-zA-Z0-9_-]+\s*=\s*(['"][^'"]*['"]|[^\s>]+)/gi, "");
-
-  // 3. Strip pseudo-protocols and dangerous URI schemes from href/src
-  clean = clean.replace(/(href|src|action)\s*=\s*(['"]?)\s*(javascript:|vbscript:|data:text\/html|data:application\/)[^'" >]*\2/gi, '$1="#"');
+  clean = clean.replace(/[\s/]+on[a-zA-Z0-9_-]+\s*=\s*(['"][^'"]*['"]|[^\s>]+)/gi, "");
+  clean = clean.replace(/[\s/]+srcdoc\s*=\s*(['"][^'"]*['"]|[^\s>]+)/gi, "");
+  clean = clean.replace(
+    /(href|src|action)\s*=\s*(['"]?)\s*(javascript:|vbscript:|data:text\/html|data:application\/)[^'" >]*\2/gi,
+    '$1="#"',
+  );
 
   return clean.trim();
 }

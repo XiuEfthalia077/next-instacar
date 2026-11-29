@@ -26,7 +26,9 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.supabase.co",
+              process.env.NODE_ENV === "production"
+                ? "script-src 'self' 'unsafe-inline' blob: https://*.supabase.co"
+                : "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.supabase.co",
               "worker-src 'self' blob:",
               "child-src 'self' blob:",
               "style-src 'self' 'unsafe-inline'",
