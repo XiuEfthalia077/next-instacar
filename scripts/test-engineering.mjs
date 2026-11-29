@@ -620,3 +620,21 @@ test("SEC-005 regression: check-email removes service_role oracle and getTrusted
   });
   assert.equal(getTrustedClientIp(headersXffOnly), "198.51.100.10");
 });
+
+// Test 21 (Regression SEC-006): car_schedules_read RLS migration restricts direct SELECT and omits private columns from public RPC
+test("SEC-006 regression: car_schedules RLS migration removes using (true) and omits notes/attachment_urls from public RPC", async () => {
+  const fs = await import("node:fs");
+  const sql = fs.readFileSync(
+    new URL("../supabase/migrations/20260101002500_restrict_car_schedules_rls.sql", import.meta.url),
+    "utf8",
+  );
+  const sqlNoComments = sql.replace(/--.*$/gm, "");
+  assert.ok(sqlNoComments.includes("drop policy if exists car_schedules_read on public.car_schedules"), "Must drop old car_schedules_read policy");
+  assert.equal(/for\s+select\s+using\s*\(\s*true\s*\)/i.test(sqlNoComments), false, "Must not use unrestricted using (true)");
+  assert.ok(sql.includes("c.user_id = public.current_user_id()"), "Must scope direct SELECT to owning operator or admin");
+  const rpcStart = sql.indexOf("create or replace function public.get_public_car_schedules");
+  assert.ok(rpcStart !== -1, "Must define public availability RPC");
+  const rpcBody = sql.slice(rpcStart);
+  assert.equal(rpcBody.includes("cs.notes"), false, "Public RPC must omit notes");
+  assert.equal(rpcBody.includes("cs.attachment_urls"), false, "Public RPC must omit attachment_urls");
+});
