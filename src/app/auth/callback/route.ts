@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { ROLE_HOME } from "@/lib/constants";
+import { resolveTrustedOrigin } from "@/lib/security";
 import { getAdminClient } from "@/lib/supabase-admin";
 import type { UserRole } from "@/lib/types";
 
@@ -21,14 +22,17 @@ export async function GET(request: NextRequest) {
   const code = requestUrl.searchParams.get("code");
   const next = requestUrl.searchParams.get("next") ?? "";
 
-  // Derive public external origin (respecting Vercel / proxy headers)
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto =
-    request.headers.get("x-forwarded-proto") ??
-    (process.env.NODE_ENV === "production" ? "https" : "http");
-  const origin = forwardedHost
-    ? `${forwardedProto}://${forwardedHost}`
-    : requestUrl.origin;
+  // Derive trusted external origin (only allow configured/known hosts, never arbitrary x-forwarded-host)
+  const origin = resolveTrustedOrigin(
+    requestUrl.origin,
+    request.headers.get("x-forwarded-host"),
+    request.headers.get("x-forwarded-proto"),
+    {
+      siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+      vercelUrl: process.env.VERCEL_URL,
+      nodeEnv: process.env.NODE_ENV,
+    },
+  );
 
   if (!code) {
     return NextResponse.redirect(
@@ -96,8 +100,26 @@ export async function GET(request: NextRequest) {
     const nowIso = new Date().toISOString();
 
     if (existingByEmail) {
-      // Link the existing account to this Google Auth ID & stamp terms acceptance if not present
-      await db
+      // Never overwrite an existing auth_id belonging to a different identity
+      if (existingByEmail.auth_id && existingByEmail.auth_id !== user.id) {
+        await supabase.auth.signOut();
+        return NextResponse.redirect(
+          new URL("/login?error=account_already_linked", origin),
+        );
+      }
+
+      const emailVerified = Boolean(
+        user.email_confirmed_at || user.user_metadata?.email_verified,
+      );
+      if (!emailVerified) {
+        await supabase.auth.signOut();
+        return NextResponse.redirect(
+          new URL("/login?error=unverified_oauth_email", origin),
+        );
+      }
+
+      // Link only an unclaimed (auth_id IS NULL) account to this verified OAuth identity
+      const { data: linked } = await db
         .from("users")
         .update({
           auth_id: user.id,
@@ -105,14 +127,19 @@ export async function GET(request: NextRequest) {
           terms_accepted_at: existingByEmail.terms_accepted_at || nowIso,
           terms_version: existingByEmail.terms_version || "v1.0",
         })
-        .eq("id", existingByEmail.id);
+        .eq("id", existingByEmail.id)
+        .is("auth_id", null)
+        .select("id, role, auth_id, email, terms_accepted_at, terms_version")
+        .maybeSingle();
 
-      profile = {
-        ...existingByEmail,
-        auth_id: user.id,
-        terms_accepted_at: existingByEmail.terms_accepted_at || nowIso,
-        terms_version: existingByEmail.terms_version || "v1.0",
-      };
+      if (!linked) {
+        await supabase.auth.signOut();
+        return NextResponse.redirect(
+          new URL("/login?error=account_already_linked", origin),
+        );
+      }
+
+      profile = linked;
     } else {
       // 3. Brand new account: create a new profile with role "user" and terms accepted via Google click
       const displayName =
@@ -155,7 +182,7 @@ export async function GET(request: NextRequest) {
 
   const role = (profile?.role as UserRole) || "user";
   const target =
-    next && next.startsWith("/") && !next.startsWith("//")
+    next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")
       ? next
       : ROLE_HOME[role] || "/user/dashboard";
 

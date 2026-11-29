@@ -540,3 +540,42 @@ test("SEC-002 regression: webhook enforces HMAC-SHA256, Meta CDN allowlist, and 
   assert.equal(isValidMessengerPsid("123,id.neq.0"), false);
   assert.equal(isValidMessengerPsid("../etc/passwd"), false);
 });
+
+// Test 18 (Regression SEC-003): OAuth callback rejects spoofed x-forwarded-host and guards auth_id overwrite
+test("SEC-003 regression: resolveTrustedOrigin rejects spoofed forwarded hosts and callback guards auth_id", async () => {
+  const fs = await import("node:fs");
+  const { resolveTrustedOrigin } = await import("../src/lib/security.ts");
+
+  assert.equal(
+    resolveTrustedOrigin("https://instacar.vercel.app", "attacker.example", "https", {
+      siteUrl: "https://instacar.vercel.app",
+      nodeEnv: "production",
+    }),
+    "https://instacar.vercel.app",
+  );
+  assert.equal(
+    resolveTrustedOrigin("http://127.0.0.1:3000", "instacar.vercel.app", "https", {
+      siteUrl: "https://instacar.vercel.app",
+      nodeEnv: "production",
+    }),
+    "https://instacar.vercel.app",
+  );
+  assert.equal(
+    resolveTrustedOrigin("http://127.0.0.1:3000", "evil.vercel.app", "https", {
+      siteUrl: "https://instacar.vercel.app",
+      vercelUrl: "instacar-preview-123.vercel.app",
+      nodeEnv: "production",
+    }),
+    "https://instacar.vercel.app",
+  );
+  assert.equal(
+    resolveTrustedOrigin("http://localhost:3000", "localhost:3000", "http", {
+      nodeEnv: "development",
+    }),
+    "http://localhost:3000",
+  );
+
+  const callbackSrc = fs.readFileSync(new URL("../src/app/auth/callback/route.ts", import.meta.url), "utf8");
+  assert.ok(callbackSrc.includes('.is("auth_id", null)'), "OAuth callback must only link unclaimed auth_id IS NULL rows");
+  assert.ok(callbackSrc.includes("account_already_linked"), "OAuth callback must reject overwriting a bound auth_id");
+});

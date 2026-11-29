@@ -172,3 +172,60 @@ export function isAllowedMetaCdnUrl(rawUrl: string): boolean {
 export function isValidMessengerPsid(psid: string): boolean {
   return /^[0-9]{1,64}$/.test(psid);
 }
+
+/**
+ * Resolves a trusted redirect origin for OAuth callbacks without trusting
+ * arbitrary client-supplied x-forwarded-host headers.
+ */
+export function resolveTrustedOrigin(
+  requestUrlOrigin: string,
+  forwardedHost: string | null,
+  forwardedProto: string | null,
+  env: { siteUrl?: string; vercelUrl?: string; nodeEnv?: string } = {},
+): string {
+  const allowedHosts = new Set<string>();
+  let fallbackOrigin = requestUrlOrigin;
+
+  try {
+    allowedHosts.add(new URL(requestUrlOrigin).host.toLowerCase());
+  } catch {
+    // ignore malformed requestUrlOrigin
+  }
+
+  if (env.siteUrl) {
+    try {
+      const parsed = new URL(env.siteUrl);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        allowedHosts.add(parsed.host.toLowerCase());
+        fallbackOrigin = parsed.origin;
+      }
+    } catch {
+      // ignore invalid siteUrl
+    }
+  }
+
+  if (env.vercelUrl) {
+    const cleanVercelHost = env.vercelUrl.replace(/^https?:\/\//i, "").replace(/\/.*$/, "").trim().toLowerCase();
+    if (cleanVercelHost && !cleanVercelHost.includes(" ")) {
+      allowedHosts.add(cleanVercelHost);
+    }
+  }
+
+  const candidateHost = forwardedHost?.split(",")[0]?.trim().toLowerCase() ?? "";
+  const isLocalDev =
+    env.nodeEnv !== "production" &&
+    /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(candidateHost);
+
+  if (candidateHost && (allowedHosts.has(candidateHost) || isLocalDev)) {
+    const rawProto = forwardedProto?.split(",")[0]?.trim().toLowerCase();
+    const proto =
+      rawProto === "http" || rawProto === "https"
+        ? rawProto
+        : env.nodeEnv === "production"
+          ? "https"
+          : "http";
+    return `${proto}://${candidateHost}`;
+  }
+
+  return fallbackOrigin;
+}
