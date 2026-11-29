@@ -118,7 +118,7 @@ export function EditCarDialog({
                 id={`trans-${car.id}`}
                 name="transmission"
                 defaultValue={car.transmission ?? "Manual"}
-                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
               >
                 <option value="Manual">Manual</option>
                 <option value="Automatic">Automatic</option>
@@ -170,7 +170,7 @@ export function EditCarDialog({
                 id={`fuel-${car.id}`}
                 name="fuel_type"
                 defaultValue={car.fuel_type ?? "Regular"}
-                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
               >
                 <option value="Regular">Regular</option>
                 <option value="Premium">Premium</option>
@@ -202,7 +202,7 @@ export function EditCarDialog({
                 id={`status-${car.id}`}
                 name="status"
                 defaultValue={car.status ?? "Available"}
-                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
               >
                 <option value="Available">Available</option>
                 <option value="Active">Active</option>
@@ -220,7 +220,7 @@ export function EditCarDialog({
               id={`branch-${car.id}`}
               name="branch_id"
               defaultValue={car.branch_id ? String(car.branch_id) : ""}
-              className="flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
             >
               <option value="">— No Branch —</option>
               {branches.map((b) => (

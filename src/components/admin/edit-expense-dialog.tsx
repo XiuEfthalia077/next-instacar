@@ -111,7 +111,7 @@ export function EditExpenseDialog({ expense }: EditExpenseDialogProps) {
               id={`edit-category-${expense.id}`}
               name="category"
               defaultValue={expense.category}
-              className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+              className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
             >
               {EXPENSE_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>

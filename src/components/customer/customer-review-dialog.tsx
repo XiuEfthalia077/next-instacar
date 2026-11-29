@@ -110,7 +110,7 @@ export function CustomerReviewDialog({
                   onClick={() => setRating(star)}
                   onMouseEnter={() => setHoverRating(star)}
                   onMouseLeave={() => setHoverRating(null)}
-                  className="rounded-md p-1 transition-transform hover:scale-125 focus:outline-none"
+                  className="rounded-md p-1 transition-transform hover:scale-125 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]"
                   aria-label={`${star} Stars`}
                 >
                   <Star
@@ -167,7 +167,7 @@ export function CustomerReviewDialog({
             {previewUrl ? (
               <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-border group bg-black/40">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={previewUrl} alt="Review photo preview" className="size-full object-cover" />
+                <img src={previewUrl} alt="Review photo preview" width={640} height={360} decoding="async" className="size-full object-cover" />
                 <button
                   type="button"
                   onClick={removePhoto}

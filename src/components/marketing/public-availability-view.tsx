@@ -378,6 +378,9 @@ export function PublicAvailabilityView({
                       <img
                         src={coverPhoto}
                         alt={carName}
+                        width={640}
+                        height={400}
+                        decoding="async"
                         className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
@@ -494,6 +497,9 @@ export function PublicAvailabilityView({
                   <img
                     src={carImageUrls(selectedCar.image_path)[0]?.url || "/images/cars/default.png"}
                     alt={selectedCar.model || "Vehicle"}
+                    width={64}
+                    height={64}
+                    decoding="async"
                     className="size-full object-cover transition-transform group-hover:scale-110"
                   />
                   <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent" />

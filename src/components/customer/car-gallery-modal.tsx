@@ -140,7 +140,7 @@ export function CarGalleryModal({
                 <button
                   type="button"
                   onClick={handlePrev}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 flex size-10 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur transition hover:bg-[#ffcc00] hover:text-black hover:scale-110 active:scale-95 shadow-lg focus:outline-none min-h-[44px] min-w-[44px]"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 flex size-10 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur transition hover:bg-[#ffcc00] hover:text-black hover:scale-110 active:scale-95 shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00] min-h-[44px] min-w-[44px]"
                   aria-label="Previous photo"
                 >
                   <ChevronLeft className="size-6" />
@@ -148,7 +148,7 @@ export function CarGalleryModal({
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 flex size-10 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur transition hover:bg-[#ffcc00] hover:text-black hover:scale-110 active:scale-95 shadow-lg focus:outline-none min-h-[44px] min-w-[44px]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 flex size-10 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur transition hover:bg-[#ffcc00] hover:text-black hover:scale-110 active:scale-95 shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00] min-h-[44px] min-w-[44px]"
                   aria-label="Next photo"
                 >
                   <ChevronRight className="size-6" />
@@ -174,7 +174,7 @@ export function CarGalleryModal({
                       type="button"
                       onClick={() => setActiveIdx(index)}
                       className={cn(
-                        "relative h-14 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition-all focus:outline-none min-h-[44px]",
+                        "relative h-14 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00] min-h-[44px]",
                         isActive
                           ? "border-[#ffcc00] ring-2 ring-[#ffcc00]/40 scale-105 opacity-100"
                           : "border-border/60 opacity-60 hover:opacity-100 hover:border-foreground/50",

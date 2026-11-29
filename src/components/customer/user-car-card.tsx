@@ -66,6 +66,9 @@ export function UserCarCard({
           <img
             src={currentPhoto}
             alt={carName}
+            width={640}
+            height={360}
+            decoding="async"
             className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
 

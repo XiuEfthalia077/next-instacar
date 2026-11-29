@@ -16,10 +16,14 @@ export function CarImage({
   src,
   alt,
   className,
+  width = 640,
+  height = 360,
 }: {
   src: string;
   alt: string;
   className?: string;
+  width?: number;
+  height?: number;
 }) {
   const [current, setCurrent] = useState(src);
 
@@ -28,7 +32,10 @@ export function CarImage({
     <img
       src={current}
       alt={alt}
+      width={width}
+      height={height}
       loading="lazy"
+      decoding="async"
       className={className}
       onError={() => {
         const fallback = carImageUrl("default.png");

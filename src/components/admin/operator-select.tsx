@@ -87,7 +87,7 @@ export function OperatorSelect({
               placeholder="Search operator by name or email..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#ffcc00] focus:outline-none"
+              className="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
             />
           </div>
 

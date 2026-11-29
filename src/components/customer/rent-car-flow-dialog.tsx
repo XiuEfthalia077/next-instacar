@@ -509,17 +509,29 @@ export function RentCarFlowDialog({
   return (
     <>
       {/* Trigger: Click starts Step 1 (Car Rental Agreement Modal) */}
-      <div onClick={handleStartBooking} className="cursor-pointer">
-        {trigger || (
-          <Button
-            type="button"
-            className="w-full gap-2 rounded-xl bg-[#ffcc00] py-2.5 font-bold text-black transition hover:bg-[#ffd633]"
-          >
-            <CheckCircle2 className="size-4" />
-            Book Now
-          </Button>
-        )}
-      </div>
+      {trigger ? (
+        <div
+          onClick={handleStartBooking}
+          onKeyDown={(e) => {
+            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              handleStartBooking();
+            }
+          }}
+          className="cursor-pointer"
+        >
+          {trigger}
+        </div>
+      ) : (
+        <Button
+          type="button"
+          onClick={handleStartBooking}
+          className="w-full gap-2 rounded-xl bg-[#ffcc00] py-2.5 font-bold text-black transition hover:bg-[#ffd633]"
+        >
+          <CheckCircle2 className="size-4" />
+          Book Now
+        </Button>
+      )}
 
       {/* STEP 2: BOOKING FORM MODAL (Only opens after Agreement is accepted) */}
       <Dialog open={flowStep === "form"} onOpenChange={(isOpen) => !isOpen && handleCloseAll()}>

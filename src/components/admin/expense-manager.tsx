@@ -133,7 +133,7 @@ export function ExpenseManager({ expenses, totalExpenses }: ExpenseManagerProps)
               id="expense-category"
               name="category"
               defaultValue="General Operations"
-              className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold text-foreground focus:border-[#ffcc00] focus:outline-none"
+              className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
             >
               {EXPENSE_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>

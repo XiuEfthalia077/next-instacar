@@ -360,6 +360,9 @@ export function ReviewsSection({
                     <img
                       src={currentReview.photoUrl}
                       alt="Customer rental photo"
+                      width={320}
+                      height={180}
+                      decoding="async"
                       className="size-full object-cover aspect-video"
                     />
                   </div>
@@ -491,7 +494,7 @@ export function ReviewsSection({
                   value={selectedBookingId ?? ""}
                   onChange={(e) => setSelectedBookingId(Number(e.target.value))}
                   required
-                  className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground focus:border-[#ffcc00] focus:outline-none"
+                  className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
                 >
                   {completedBookings.map((b) => {
                     const name =
@@ -518,7 +521,7 @@ export function ReviewsSection({
                       onClick={() => setRating(star)}
                       onMouseEnter={() => setHoverRating(star)}
                       onMouseLeave={() => setHoverRating(null)}
-                      className="rounded-md p-1 transition-transform hover:scale-125 focus:outline-none cursor-pointer"
+                      className="rounded-md p-1 transition-transform hover:scale-125 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00] cursor-pointer"
                       aria-label={`${star} Stars`}
                     >
                       <Star
@@ -586,6 +589,9 @@ export function ReviewsSection({
                     <img
                       src={previewUrl}
                       alt="Review photo preview"
+                      width={640}
+                      height={360}
+                      decoding="async"
                       className="size-full object-cover"
                     />
                     <button

@@ -326,7 +326,7 @@ export default async function SharedMyCarSchedulesPage({
                 <select
                   name="car_id"
                   defaultValue={carFilterParam || "all"}
-                  className="h-11 min-w-[200px] flex-1 rounded-xl border border-border/80 bg-background px-4 text-sm font-medium text-foreground transition-colors hover:border-[#ffcc00] focus:border-[#ffcc00] focus:outline-none"
+                  className="h-11 min-w-[200px] flex-1 rounded-xl border border-border/80 bg-background px-4 text-sm font-medium text-foreground transition-colors hover:border-[#ffcc00] focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
                 >
                   <option value="all">All Vehicles</option>
                   {fleet.rows.map((car) => (

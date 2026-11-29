@@ -362,7 +362,7 @@ test("all email templates contain consistent brand header, footer, and styling",
     assert.ok(email.html.includes("INSTACAR RENTAL SERVICE"), "Every email must contain the official brand tag");
     assert.ok(email.html.includes("#ffcc00"), "Every email must use the signature InstaCar yellow");
     assert.ok(email.html.includes("#0d0d0d"), "Every email must use the consistent dark canvas background");
-    assert.ok(email.html.includes("+63 (917) 000-0000"), "Every email must provide the 24/7 hotline");
+    assert.ok(email.html.includes("0991 590 7335") && email.html.includes("0917 554 0394"), "Every email must provide the official InstaCar support numbers");
     assert.ok(email.html.includes("InstaCar Rental Service Philippines"), "Every email must contain copyright");
   }
 });
@@ -637,4 +637,55 @@ test("SEC-006 regression: car_schedules RLS migration removes using (true) and o
   const rpcBody = sql.slice(rpcStart);
   assert.equal(rpcBody.includes("cs.notes"), false, "Public RPC must omit notes");
   assert.equal(rpcBody.includes("cs.attachment_urls"), false, "Public RPC must omit attachment_urls");
+});
+
+// Test 22 (Regression NV-SEC-002): OTP reset persists attempt tracking and uses timingSafeEqual
+test("NV-SEC-002 regression: OTP reset persists attempt counters and uses timingSafeEqual", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("../src/lib/actions/otp-auth.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("timingSafeEqual"), "OTP comparison must use crypto.timingSafeEqual");
+  assert.ok(src.includes("otp:0:"), "Issued OTP must initialize persistent attempt counter");
+  assert.ok(src.includes("MAX_OTP_ATTEMPTS"), "OTP verification must enforce persistent max attempts");
+});
+
+// Test 23 (Regression NV-SEC-005): Mailer address/header sanitization rejects CRLF and comment smuggling
+test("NV-SEC-005 regression: sanitizeMailAddress & sanitizeMailHeader reject CRLF/smuggling and mailer disables file/url access", async () => {
+  const fs = await import("node:fs");
+  const { sanitizeMailAddress, sanitizeMailHeader } = await import("../src/lib/security.ts");
+
+  assert.equal(sanitizeMailAddress("customer@example.com"), "customer@example.com");
+  assert.equal(sanitizeMailAddress("victim@example.com\r\nBcc: evil@attacker.com"), null);
+  assert.equal(sanitizeMailAddress("User (comment) <evil@attacker.com>"), null);
+  assert.equal(sanitizeMailAddress("user;evil@example.com"), null);
+  assert.equal(sanitizeMailHeader("Booking Confirmed\r\nBcc: spy@evil.com"), "Booking Confirmed Bcc: spy@evil.com");
+
+  const mailerSrc = fs.readFileSync(new URL("../src/lib/mailer.ts", import.meta.url), "utf8");
+  assert.ok(mailerSrc.includes("disableFileAccess: true"), "Nodemailer transporter must set disableFileAccess: true");
+  assert.ok(mailerSrc.includes("disableUrlAccess: true"), "Nodemailer transporter must set disableUrlAccess: true");
+});
+
+// Test 24 (Regression UX-001..UX-006): Keyboard dropzone, CarTypePicker contrast, reduced motion, and CarImage dimensions
+test("UX regression: dropzone keyboard access, picker contrast, reduced motion, and image dimensions", async () => {
+  const fs = await import("node:fs");
+  const dropzoneSrc = fs.readFileSync(
+    new URL("../src/components/common/file-upload-dropzone.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.ok(dropzoneSrc.includes('role="button"') && dropzoneSrc.includes("tabIndex={0}"), "Dropzone must be keyboard focusable");
+
+  const pickerSrc = fs.readFileSync(
+    new URL("../src/components/admin/car-type-picker.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.equal(pickerSrc.includes("bg-black"), false, "CarTypePicker edit input must not hardcode bg-black");
+  assert.ok(pickerSrc.includes('role="listbox"') && pickerSrc.includes('role="option"'), "CarTypePicker must expose listbox semantics");
+
+  const cssSrc = fs.readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  assert.ok(cssSrc.includes("prefers-reduced-motion: reduce"), "globals.css must respect prefers-reduced-motion");
+
+  const carImageSrc = fs.readFileSync(
+    new URL("../src/components/marketing/car-image.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.ok(carImageSrc.includes("width={width}") && carImageSrc.includes("height={height}"), "CarImage must supply width and height attributes");
 });

@@ -97,7 +97,7 @@ export function RegisterCarDialog({
                 id="reg-trans"
                 name="transmission"
                 defaultValue="Manual"
-                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
               >
                 <option value="Manual">Manual</option>
                 <option value="Automatic">Automatic</option>
@@ -148,7 +148,7 @@ export function RegisterCarDialog({
                 id="reg-fuel"
                 name="fuel_type"
                 defaultValue="Regular"
-                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
               >
                 <option value="Regular">Regular</option>
                 <option value="Premium">Premium</option>
@@ -179,7 +179,7 @@ export function RegisterCarDialog({
                 id="reg-status"
                 name="status"
                 defaultValue="Available"
-                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+                className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
               >
                 <option value="Available">Available</option>
                 <option value="Active">Active</option>
@@ -197,7 +197,7 @@ export function RegisterCarDialog({
               id="reg-branch"
               name="branch_id"
               defaultValue=""
-              className="flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-medium text-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
             >
               <option value="">— No Branch —</option>
               {branches.map((b) => (

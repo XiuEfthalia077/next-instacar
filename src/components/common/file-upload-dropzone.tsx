@@ -239,7 +239,16 @@ export function FileUploadDropzone({
       ) : null}
 
       <div
+        role="button"
+        tabIndex={0}
+        aria-label={label ? `Upload ${label}` : "Upload file"}
         onClick={() => inputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragOver(true);
@@ -247,7 +256,7 @@ export function FileUploadDropzone({
         onDragLeave={() => setIsDragOver(false)}
         onDrop={onDrop}
         className={cn(
-          "relative flex flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center cursor-pointer transition-all duration-200 ease-in-out",
+          "relative flex flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center cursor-pointer transition-all duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]",
           isDragOver
             ? "border-[#ffcc00] bg-[#ffcc00]/10 scale-[1.01]"
             : "border-border bg-card/60 hover:border-[#ffcc00]/50 hover:bg-muted/40",
@@ -297,6 +306,8 @@ export function FileUploadDropzone({
                         <img
                           src={item.preview}
                           alt={item.file.name}
+                          width={36}
+                          height={36}
                           className="size-full object-cover"
                         />
                       ) : (
@@ -333,6 +344,8 @@ export function FileUploadDropzone({
                   <img
                     src={previewUrl}
                     alt="Preview"
+                    width={44}
+                    height={44}
                     className="size-full object-cover"
                   />
                 ) : (

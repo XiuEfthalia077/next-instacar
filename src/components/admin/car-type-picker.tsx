@@ -155,7 +155,7 @@ export function CarTypePicker({
                     handleAdd();
                   }
                 }}
-                className="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#ffcc00] focus:outline-none"
+                className="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#ffcc00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/40"
               />
             </div>
             <button
@@ -169,7 +169,7 @@ export function CarTypePicker({
           </div>
 
           {/* Types List (Matching Image 1) */}
-          <div className="max-h-56 space-y-0.5 overflow-y-auto pt-1">
+          <div role="listbox" aria-label="Vehicle types" className="max-h-56 space-y-0.5 overflow-y-auto pt-1">
             {filtered.map((t, idx) => {
               const isSelected = selectedType === t;
               const isEditing = editingIndex === idx;
@@ -177,9 +177,18 @@ export function CarTypePicker({
               return (
                 <div
                   key={`${t}-${idx}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  tabIndex={isEditing ? -1 : 0}
                   onClick={() => !isEditing && handleSelect(t)}
+                  onKeyDown={(e) => {
+                    if (!isEditing && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      handleSelect(t);
+                    }
+                  }}
                   className={cn(
-                    "group flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition",
+                    "group flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/50",
                     isSelected
                       ? "bg-[#ffcc00]/15 text-[#ffcc00]"
                       : "text-foreground hover:bg-muted/50",
@@ -194,7 +203,7 @@ export function CarTypePicker({
                         type="text"
                         value={editValue}
                         onChange={(e) => setEditValue(e.target.value)}
-                        className="h-6 flex-1 rounded border border-border bg-black px-1.5 text-xs text-foreground focus:outline-none"
+                        className="h-6 flex-1 rounded border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/50"
                         autoFocus
                       />
                       <button
@@ -234,17 +243,18 @@ export function CarTypePicker({
 
             <div className="my-1.5 border-t border-border/80" />
 
-            <div
+            <button
+              type="button"
               onClick={() => handleSelect("Others (Custom)")}
               className={cn(
-                "rounded-lg px-2.5 py-1.5 text-xs font-extrabold cursor-pointer transition",
+                "w-full text-left rounded-lg px-2.5 py-1.5 text-xs font-extrabold cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/50",
                 selectedType === "Others (Custom)"
                   ? "bg-[#ffcc00]/15 text-[#ffcc00]"
                   : "text-foreground hover:bg-muted/50",
               )}
             >
               Others (Custom)
-            </div>
+            </button>
           </div>
         </PopoverContent>
       </Popover>
