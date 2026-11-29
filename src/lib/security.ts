@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 /**
  * Security & Input Sanitization Utilities
  *
@@ -5,6 +7,7 @@
  *   1. XSS (Cross-Site Scripting) in user/admin inputs and rich text.
  *   2. PostgREST filter injection in search queries.
  *   3. Malicious file uploads / script execution (PHP, JS, shell scripts, etc.).
+ *   4. Meta Messenger webhook spoofing, SSRF, and PSID filter injection.
  */
 
 const DANGEROUS_TAGS = [
@@ -108,4 +111,64 @@ export function isSafeFileUpload(fileName: string, mimeType: string): boolean {
   const ALLOWED_EXT = new Set(["jpg", "jpeg", "png", "webp", "pdf"]);
 
   return ALLOWED_MIME.has(mimeType) && ALLOWED_EXT.has(ext);
+}
+
+/**
+ * Verifies Meta's X-Hub-Signature-256 HMAC header against the raw request body
+ * using constant-time comparison.
+ */
+export function verifyMetaWebhookSignature(
+  rawBody: string,
+  signatureHeader: string | null,
+  appSecret: string,
+): boolean {
+  if (!appSecret || !signatureHeader || !signatureHeader.startsWith("sha256=")) {
+    return false;
+  }
+  const providedHex = signatureHeader.slice("sha256=".length).trim();
+  if (!/^[a-f0-9]{64}$/i.test(providedHex)) {
+    return false;
+  }
+  const expectedHex = crypto
+    .createHmac("sha256", appSecret)
+    .update(rawBody, "utf8")
+    .digest("hex");
+
+  const providedBuf = Buffer.from(providedHex, "hex");
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (providedBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+/**
+ * Validates that an outbound attachment download URL points strictly to an
+ * HTTPS Meta/Facebook CDN host (preventing SSRF and Bearer token exfiltration).
+ */
+export function isAllowedMetaCdnUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== "443") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "fbcdn.net" ||
+      host.endsWith(".fbcdn.net") ||
+      host === "fbsbx.com" ||
+      host.endsWith(".fbsbx.com") ||
+      host === "graph.facebook.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validates that a Messenger PSID contains only digits (preventing PostgREST
+ * filter injection and storage path traversal).
+ */
+export function isValidMessengerPsid(psid: string): boolean {
+  return /^[0-9]{1,64}$/.test(psid);
 }

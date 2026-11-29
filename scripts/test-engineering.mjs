@@ -510,3 +510,33 @@ test("SEC-001 regression: linkGuestBookingToAccountAction forbids updateUserById
   assert.equal(fnBody.includes("listUsers"), false, "Must never enumerate auth users in guest link action");
   assert.ok(fnBody.includes('.is("auth_id", null)'), "Must only link unclaimed (auth_id IS NULL) user profiles");
 });
+
+// Test 17 (Regression SEC-002): Meta webhook HMAC verification, SSRF allowlist, and PSID validation
+test("SEC-002 regression: webhook enforces HMAC-SHA256, Meta CDN allowlist, and numeric PSID", async () => {
+  const crypto = await import("node:crypto");
+  const {
+    verifyMetaWebhookSignature,
+    isAllowedMetaCdnUrl,
+    isValidMessengerPsid,
+  } = await import("../src/lib/security.ts");
+
+  const secret = "test_app_secret_123";
+  const body = JSON.stringify({ object: "page", entry: [] });
+  const validSig = "sha256=" + crypto.createHmac("sha256", secret).update(body, "utf8").digest("hex");
+
+  assert.equal(verifyMetaWebhookSignature(body, validSig, secret), true);
+  assert.equal(verifyMetaWebhookSignature(body, "sha256=" + "0".repeat(64), secret), false);
+  assert.equal(verifyMetaWebhookSignature(body, null, secret), false);
+  assert.equal(verifyMetaWebhookSignature(body, validSig, ""), false);
+
+  assert.equal(isAllowedMetaCdnUrl("https://scontent.xx.fbcdn.net/v/t1.15752-9/img.jpg"), true);
+  assert.equal(isAllowedMetaCdnUrl("https://lookaside.fbsbx.com/ig_messaging_cdn/img.jpg"), true);
+  assert.equal(isAllowedMetaCdnUrl("https://attacker.example/steal-token"), false);
+  assert.equal(isAllowedMetaCdnUrl("http://scontent.xx.fbcdn.net/insecure.jpg"), false);
+  assert.equal(isAllowedMetaCdnUrl("https://fbcdn.net.attacker.example/img.jpg"), false);
+  assert.equal(isAllowedMetaCdnUrl("https://169.254.169.254/latest/meta-data/"), false);
+
+  assert.equal(isValidMessengerPsid("1234567890123456"), true);
+  assert.equal(isValidMessengerPsid("123,id.neq.0"), false);
+  assert.equal(isValidMessengerPsid("../etc/passwd"), false);
+});

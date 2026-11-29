@@ -1,10 +1,16 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase-admin";
 import { manilaToday } from "@/lib/datetime";
 import { ACTIVE_CAR_STATUSES, OPEN_BOOKING_STATUSES } from "@/lib/data/legacy-status";
 import { BUCKETS, carImageUrl } from "@/lib/storage";
+import {
+  isAllowedMetaCdnUrl,
+  isValidMessengerPsid,
+  verifyMetaWebhookSignature,
+} from "@/lib/security";
 
-const VERIFY_TOKEN = process.env.FB_VERIFY_TOKEN || "instacar_messenger_verify_token_2026";
+const VERIFY_TOKEN = process.env.FB_VERIFY_TOKEN || "";
 const PAGE_ACCESS_TOKEN = process.env.FB_PAGE_ACCESS_TOKEN || "";
 const PUBLIC_AVAILABILITY_URL = "https://instacar.vercel.app/availability";
 const DISPATCH_PHONE = "0917 554 0394";
@@ -357,7 +363,16 @@ export async function GET(req: NextRequest) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  if (mode === "subscribe" && token === VERIFY_TOKEN) {
+  if (!VERIFY_TOKEN || mode !== "subscribe" || !token) {
+    return new Response("Forbidden: Invalid verify token", { status: 403 });
+  }
+
+  const expectedBuf = Buffer.from(VERIFY_TOKEN, "utf8");
+  const providedBuf = Buffer.from(token, "utf8");
+  if (
+    expectedBuf.length === providedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, providedBuf)
+  ) {
     return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain" } });
   }
 
@@ -369,15 +384,19 @@ export async function GET(req: NextRequest) {
 // ---------------------------------------------------------------------------
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-
-    // Direct testing payload support (e.g. { text: "...", senderPsid: "..." })
-    if (body.text && (body.senderPsid || body.sender_id)) {
-      const psid = String(body.senderPsid || body.sender_id);
-      const text = String(body.text).trim();
-      const result = await handleIncomingMessengerFlow(psid, text, []);
-      return NextResponse.json({ status: "SUCCESS", result }, { status: 200 });
+    const appSecret = process.env.FB_APP_SECRET || "";
+    if (!appSecret) {
+      console.error("[Meta Webhook Error]: FB_APP_SECRET is not configured");
+      return new Response("Webhook not configured", { status: 503 });
     }
+
+    const rawBody = await req.text();
+    const signature = req.headers.get("x-hub-signature-256");
+    if (!verifyMetaWebhookSignature(rawBody, signature, appSecret)) {
+      return new Response("Unauthorized: Invalid webhook signature", { status: 401 });
+    }
+
+    const body = JSON.parse(rawBody);
 
     // Standard Meta Webhook payload (Page messaging and standby channels)
     if (body.object === "page") {
@@ -385,8 +404,8 @@ export async function POST(req: NextRequest) {
         const events = [...(entry.messaging || []), ...(entry.standby || [])];
 
         for (const event of events) {
-          const senderPsid = event.sender?.id;
-          if (!senderPsid) continue;
+          const senderPsid = String(event.sender?.id ?? "");
+          if (!isValidMessengerPsid(senderPsid)) continue;
 
           const messageText = (event.message?.text || "").trim();
           const attachments = event.message?.attachments || [];
@@ -399,9 +418,9 @@ export async function POST(req: NextRequest) {
     }
 
     return new Response("Not Found", { status: 404 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[Meta Webhook Error]:", err);
-    return NextResponse.json({ status: "ERROR", error: err.message }, { status: 200 });
+    return NextResponse.json({ status: "ERROR" }, { status: 500 });
   }
 }
 
@@ -1008,11 +1027,22 @@ async function processIdPhotoAndAttachToBooking(
   if (!supabase) return { error: "Database connection failed" };
 
   try {
+    if (!isValidMessengerPsid(psid)) {
+      return { error: "INVALID_PSID" };
+    }
+    if (!isAllowedMetaCdnUrl(fbImageUrl)) {
+      console.error("[Attachment Download Blocked]: Disallowed host");
+      return { error: "DISALLOWED_CDN_URL" };
+    }
+
+    const parsedUrl = new URL(fbImageUrl);
     const token = PAGE_ACCESS_TOKEN || process.env.FB_PAGE_ACCESS_TOKEN;
+    const attachAuth = token && parsedUrl.hostname.toLowerCase() === "graph.facebook.com";
     const imgRes = await fetch(fbImageUrl, {
+      redirect: "error",
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(attachAuth ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
 
@@ -1047,10 +1077,14 @@ async function processIdPhotoAndAttachToBooking(
     let targetBookingId = session?.bookingId;
 
     if (!targetBookingId) {
+      const safePhone = (session?.guestPhone ?? "").replace(/[^0-9+]/g, "");
+      const orFilter = safePhone
+        ? `remarks.ilike.%${psid}%,phone_number.eq.${safePhone}`
+        : `remarks.ilike.%${psid}%`;
       const { data: recent } = await supabase
         .from("bookings")
         .select("id, primary_id_path, secondary_id_path, proof_billing_path, proof_payment_path")
-        .or(`remarks.ilike.%${psid}%,phone_number.eq.${session?.guestPhone || "09"}`)
+        .or(orFilter)
         .order("id", { ascending: false })
         .limit(1)
         .maybeSingle();
