@@ -8,7 +8,6 @@ import {
   Gauge,
   Heart,
   ShieldCheck,
-  Star,
   Users,
 } from "lucide-react";
 
@@ -51,7 +50,7 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
               href="/user/cars"
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-700 hover:text-amber-600 dark:text-[#ffcc00] dark:hover:text-[#ffd633] transition-colors"
             >
-              <span>View Full Fleet (All Branches)</span>
+              <span>View Full Fleet</span>
               <ArrowRight className="size-4" />
             </Link>
           </div>
@@ -112,14 +111,6 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
                     >
                       <Heart className={cn("size-4 transition-transform", favorited && "fill-current scale-110")} />
                     </button>
-
-                    {/* Bottom Right: Status Badge */}
-                    <div className="absolute bottom-3 right-3 z-10">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-black/85 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-400 backdrop-blur border border-emerald-500/30">
-                        <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        AVAILABLE
-                      </span>
-                    </div>
                   </div>
 
                   {/* Card Content Body */}
@@ -130,17 +121,15 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
                         <h3 className="text-base sm:text-lg font-black text-foreground group-hover:text-amber-600 dark:group-hover:text-[#ffcc00] transition-colors truncate">
                           {carName}
                         </h3>
-                        {/* Rating Line */}
-                        <div className="mt-1 flex items-center gap-1.5 text-xs">
-                          <div className="flex items-center gap-1 font-bold text-foreground">
-                            <Star className="size-3.5 fill-[#ffcc00] text-[#ffcc00]" />
-                            <span>4.95</span>
-                          </div>
-                          <span className="text-muted-foreground font-medium">• 42 trips</span>
-                          <span className="text-muted-foreground">•</span>
-                          <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 text-[11px]">
+                        {/* Verified Fleet Metadata */}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
                             <ShieldCheck className="size-3" />
-                            Verified
+                            Verified Fleet
+                          </span>
+                          <span className="text-muted-foreground">&bull;</span>
+                          <span className="text-muted-foreground font-medium">
+                            Self-Drive / With Driver
                           </span>
                         </div>
                       </div>
@@ -159,7 +148,7 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
                       </div>
                     </div>
 
-                    {/* Key Specs Row (Compact Horizontal Badges) */}
+                    {/* Key Specs & Vehicle Features Row */}
                     <div className="my-3.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1 font-semibold">
                         <Gauge className="size-3 text-[#ffcc00]" />
@@ -174,7 +163,18 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
                         {car.fuel_type || "Gasoline"}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1 font-semibold text-foreground">
-                        Unlimited Miles
+                        Aircon • Unlimited Miles
+                      </span>
+                    </div>
+
+                    {/* 10H / 12H Rental Rates Strip */}
+                    <div className="mb-3.5 flex items-center justify-between rounded-xl bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                      <span>
+                        10h Rate: <strong className="text-foreground font-black">₱{formatPrice(car.price_10_hours)}</strong>
+                      </span>
+                      <span className="text-border">•</span>
+                      <span>
+                        12h Rate: <strong className="text-foreground font-black">₱{formatPrice(car.price_12_hours)}</strong>
                       </span>
                     </div>
 
@@ -199,7 +199,7 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
             href="/user/cars"
             className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs font-bold text-foreground hover:border-[#ffcc00]"
           >
-            <span>View Full Fleet (All Branches)</span>
+            <span>View Full Fleet</span>
             <ArrowRight className="size-4" />
           </Link>
         </div>

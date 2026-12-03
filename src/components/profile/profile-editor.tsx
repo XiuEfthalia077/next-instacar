@@ -23,8 +23,11 @@ import { DocumentManagementDashboard } from "@/components/profile/document-manag
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  cancelEmailChangeAction,
+  resendEmailChangeOtpAction,
   updatePasswordAction,
   updateProfileInfoAction,
+  verifyEmailChangeOtpAction,
 } from "@/lib/actions/profile";
 import type {
   AppSession,
@@ -40,15 +43,33 @@ export function ProfileEditor({
   user,
   returnTo = "/user/profile",
   documentRevisions = [],
+  signedUrls = {},
+  pendingEmail = null,
   initialTab = "personal",
 }: {
   session: AppSession;
   user?: UserType | null;
   returnTo?: string;
   documentRevisions?: UserDocumentRevision[];
+  signedUrls?: Record<string, string>;
+  pendingEmail?: string | null;
   initialTab?: TabType;
 }) {
   const [activeTab, setActiveTab] = React.useState<TabType>(initialTab);
+
+  // Sync tab when URL query param updates (e.g. redirect back to ?tab=personal after email change)
+  React.useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  // Fallback extraction for callers that don't pass pendingEmail explicitly
+  const derivedPendingEmail = React.useMemo(() => {
+    if (pendingEmail) return pendingEmail;
+    const raw = user?.verification_token;
+    if (!raw || !raw.startsWith("email_change:")) return null;
+    if (user?.token_expiry && new Date() > new Date(user.token_expiry)) return null;
+    return raw.split(":")[1] || null;
+  }, [pendingEmail, user?.verification_token, user?.token_expiry]);
 
   // Security password state
   const [showNewPassword, setShowNewPassword] = React.useState(false);
@@ -158,9 +179,17 @@ export function ProfileEditor({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="prof_email" className="text-xs sm:text-sm font-bold text-foreground">
-                  Email Address *
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="prof_email" className="text-xs sm:text-sm font-bold text-foreground">
+                    Email Address (Login Username) *
+                  </Label>
+                  {user?.is_verified !== false && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="size-3" />
+                      Verified
+                    </span>
+                  )}
+                </div>
                 <Input
                   id="prof_email"
                   name="email"
@@ -170,6 +199,9 @@ export function ProfileEditor({
                   placeholder="user@gmail.com"
                   className="h-11 rounded-xl text-sm"
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  Changing your email address requires OTP verification before the new email is activated.
+                </p>
               </div>
 
               <div className="space-y-1.5">
@@ -211,6 +243,66 @@ export function ProfileEditor({
               </LoadingButton>
             </div>
           </form>
+
+          {derivedPendingEmail ? (
+            <div className="mt-6 rounded-2xl border border-amber-500/50 bg-amber-500/10 p-4 sm:p-5 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                  <KeyRound className="size-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-foreground">
+                    Verify New Email Address
+                  </h4>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Enter the 6-digit verification code sent to{" "}
+                    <strong className="text-foreground">{derivedPendingEmail}</strong> to complete your email change.
+                  </p>
+                </div>
+              </div>
+
+              <form action={verifyEmailChangeOtpAction} className="flex flex-wrap items-center gap-2.5">
+                <input type="hidden" name="return_to" value={returnTo} />
+                <Input
+                  name="otp"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                  placeholder="Enter 6-digit code"
+                  className="h-10 w-48 rounded-xl text-center font-mono text-sm font-bold tracking-widest bg-background"
+                />
+                <LoadingButton
+                  type="submit"
+                  className="h-10 rounded-xl bg-[#ffcc00] px-4 text-xs font-black text-black hover:bg-[#ffd633]"
+                >
+                  Verify &amp; Update Email
+                </LoadingButton>
+              </form>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <form action={resendEmailChangeOtpAction}>
+                  <input type="hidden" name="return_to" value={returnTo} />
+                  <button
+                    type="submit"
+                    className="text-xs font-bold text-amber-900 dark:text-[#ffcc00] hover:underline cursor-pointer"
+                  >
+                    Resend verification code
+                  </button>
+                </form>
+                <form action={cancelEmailChangeAction}>
+                  <input type="hidden" name="return_to" value={returnTo} />
+                  <button
+                    type="submit"
+                    className="text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+                  >
+                    Cancel email change
+                  </button>
+                </form>
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -222,7 +314,9 @@ export function ProfileEditor({
             (user?.id_verified ? "APPROVED" : "PENDING_VERIFICATION")
           }
           idVerified={Boolean(user?.id_verified)}
+          accountVerificationRemarks={user?.account_verification_remarks}
           revisions={documentRevisions}
+          signedUrls={signedUrls}
           legacyUrls={{
             primary_id: user?.primary_id_url,
             secondary_id: user?.secondary_id_url,

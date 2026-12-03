@@ -9,7 +9,6 @@ import {
   Heart,
   MapPin,
   ShieldCheck,
-  Star,
   Users,
 } from "lucide-react";
 
@@ -29,13 +28,22 @@ interface UserCarCardProps {
   agreementHtml?: string;
   blockedRanges?: BlockedRange[];
   isBookedToday?: boolean;
+  hasSearchedDates?: boolean;
+  initialStartDate?: string;
+  initialEndDate?: string;
+  initialPickupTime?: string;
+  initialReturnTime?: string;
 }
 
 export function UserCarCard({
   car,
   agreementHtml = "",
   blockedRanges = [],
-  isBookedToday = false,
+  hasSearchedDates = false,
+  initialStartDate,
+  initialEndDate,
+  initialPickupTime,
+  initialReturnTime,
 }: UserCarCardProps) {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -46,16 +54,12 @@ export function UserCarCard({
 
   const carName = [car.brand, car.model].filter(Boolean).join(" ") || "Vehicle";
   const photos = carImageUrls(car.image_path);
-  const currentPhoto = photos[activePhotoIdx]?.url || photos[0]?.url || "/images/cars/default.png";
+  const currentPhoto =
+    photos[activePhotoIdx]?.url || photos[0]?.url || "/images/cars/default.png";
 
   return (
     <>
-      <div
-        className={cn(
-          "group flex flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#ffcc00]/50 hover:shadow-xl w-full",
-          isBookedToday && "opacity-80 grayscale-[25%] hover:opacity-100 hover:grayscale-0",
-        )}
-      >
+      <div className="group flex flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#ffcc00]/50 hover:shadow-xl w-full">
         {/* 16:9 VEHICLE HERO IMAGE CONTAINER */}
         <div
           onClick={() => setGalleryOpen(true)}
@@ -75,29 +79,23 @@ export function UserCarCard({
           {/* Gradient Overlay */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/40 opacity-70 transition-opacity duration-300 group-hover:opacity-90" />
 
-          {/* Top Left: Type & Branch Badges (Container allows wrapping with ample padding & contrast) */}
-          <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-150px)] flex-wrap items-center gap-2">
+          {/* Top Left: Type & Branch Badges */}
+          <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-center gap-2">
             <span className="rounded-full bg-black/85 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-white backdrop-blur border border-white/20 shadow-xs">
               {car.type || "Sedan"}
             </span>
             {car.branches?.name ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ffcc00] px-3 py-1 text-[10px] font-black text-black shadow-md border border-amber-300">
                 <MapPin className="size-3 shrink-0" />
-                <span className="truncate max-w-[130px] sm:max-w-[170px]">{car.branches.name}</span>
+                <span className="truncate max-w-[130px] sm:max-w-[170px]">
+                  {car.branches.name}
+                </span>
               </span>
             ) : null}
           </div>
 
-          {/* Top Right: Booked Today Badge & Favorite Heart Button */}
+          {/* Top Right: Favorite Heart Button */}
           <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
-            {isBookedToday && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600/95 px-3 py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white shadow-lg backdrop-blur border border-rose-400/60">
-                <span className="size-1.5 rounded-full bg-white animate-pulse" />
-                Booked Today
-              </span>
-            )}
-
-            {/* Floating Favorite Heart Button */}
             <button
               type="button"
               onClick={(e) => {
@@ -112,7 +110,9 @@ export function UserCarCard({
                   : "bg-black/70 text-white hover:text-rose-400 border border-white/20",
               )}
             >
-              <Heart className={cn("size-4 transition-transform", favorited && "fill-current scale-110")} />
+              <Heart
+                className={cn("size-4 transition-transform", favorited && "fill-current scale-110")}
+              />
             </button>
           </div>
 
@@ -151,26 +151,23 @@ export function UserCarCard({
                   />
                 ))}
                 {photos.length > 5 && (
-                  <span className="text-[9px] font-bold text-white/80 pl-0.5">+{photos.length - 5}</span>
+                  <span className="text-[9px] font-bold text-white/80 pl-0.5">
+                    +{photos.length - 5}
+                  </span>
                 )}
               </div>
             )}
           </div>
 
-          {/* Bottom Right: Status Badge */}
-          <div className="absolute bottom-3 right-3 z-10">
-            {isBookedToday ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-black/85 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-rose-400 backdrop-blur border border-rose-500/30">
-                <span className="size-1.5 rounded-full bg-rose-400" />
-                BOOKED TODAY
-              </span>
-            ) : (
+          {/* Only show availability badge AFTER customer searches specific dates & times */}
+          {hasSearchedDates && (
+            <div className="absolute bottom-3 right-3 z-10">
               <span className="inline-flex items-center gap-1 rounded-full bg-black/85 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-400 backdrop-blur border border-emerald-500/30">
                 <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {car.status === "Active" ? "AVAILABLE" : car.status.toUpperCase()}
+                AVAILABLE
               </span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* CARD CONTENT */}
@@ -181,22 +178,19 @@ export function UserCarCard({
               <h3 className="text-base sm:text-lg font-black text-foreground group-hover:text-amber-600 dark:group-hover:text-[#ffcc00] transition-colors truncate">
                 {carName}
               </h3>
-              {/* Rating Line */}
-              <div className="mt-1 flex items-center gap-1.5 text-xs">
-                <div className="flex items-center gap-1 font-bold text-foreground">
-                  <Star className="size-3.5 fill-[#ffcc00] text-[#ffcc00]" />
-                  <span>4.95</span>
-                </div>
-                <span className="text-muted-foreground font-medium">• 42 trips</span>
-                <span className="text-muted-foreground">•</span>
-                <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 text-[11px]">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
                   <ShieldCheck className="size-3" />
-                  Verified
+                  Verified Fleet
+                </span>
+                <span className="text-muted-foreground">&bull;</span>
+                <span className="text-muted-foreground font-medium">
+                  Self-Drive / With Driver
                 </span>
               </div>
             </div>
 
-            {/* Clear Price Typography */}
+            {/* Clear 24H Price Typography */}
             <div className="text-right shrink-0">
               <div className="flex items-baseline justify-end gap-1">
                 <span className="text-xl sm:text-2xl font-black text-amber-600 dark:text-[#ffcc00]">
@@ -210,8 +204,8 @@ export function UserCarCard({
             </div>
           </div>
 
-          {/* Key Specs Row (Compact Horizontal Badges) */}
-          <div className="my-3.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          {/* Key Specs Row */}
+          <div className="my-3 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1 font-semibold">
               <Gauge className="size-3 text-[#ffcc00]" />
               {car.transmission || "Automatic"}
@@ -224,19 +218,40 @@ export function UserCarCard({
               <Fuel className="size-3 text-[#ffcc00]" />
               {car.fuel_type || "Gasoline"}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1 font-semibold text-foreground">
+          </div>
+
+          {/* Other Vehicle Features */}
+          <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+            {car.color && (
+              <span className="rounded-md border border-border/70 bg-background/60 px-2 py-0.5 font-semibold">
+                Color: {car.color}
+              </span>
+            )}
+            <span className="rounded-md border border-border/70 bg-background/60 px-2 py-0.5 font-semibold">
+              Aircon
+            </span>
+            <span className="rounded-md border border-border/70 bg-background/60 px-2 py-0.5 font-semibold">
+              Bluetooth / CarPlay
+            </span>
+            <span className="rounded-md border border-border/70 bg-background/60 px-2 py-0.5 font-semibold text-foreground">
               Unlimited Miles
             </span>
           </div>
 
-          {/* Flexible Hourly Rates Strip */}
+          {/* Flexible 10H & 12H Rates Strip */}
           <div className="mb-4 flex items-center justify-between rounded-xl bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
             <span>
-              10h Rate: <strong className="text-foreground font-black"><Money value={car.price_10_hours} /></strong>
+              10h Rate:{" "}
+              <strong className="text-foreground font-black">
+                <Money value={car.price_10_hours} />
+              </strong>
             </span>
-            <span className="text-border">•</span>
+            <span className="text-border">&bull;</span>
             <span>
-              12h Rate: <strong className="text-foreground font-black"><Money value={car.price_12_hours} /></strong>
+              12h Rate:{" "}
+              <strong className="text-foreground font-black">
+                <Money value={car.price_12_hours} />
+              </strong>
             </span>
           </div>
 
@@ -258,18 +273,18 @@ export function UserCarCard({
               blockedRanges={blockedRanges}
               open={bookingOpen}
               onOpenChange={setBookingOpen}
+              isLoggedIn={true}
+              initialStartDate={initialStartDate}
+              initialEndDate={initialEndDate}
+              initialPickupTime={initialPickupTime}
+              initialReturnTime={initialReturnTime}
               trigger={
                 <button
                   type="button"
-                  className={cn(
-                    "flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-black shadow-md transition-all active:scale-[0.98] cursor-pointer",
-                    isBookedToday
-                      ? "bg-muted border border-border text-foreground hover:bg-[#ffcc00] hover:text-black hover:border-[#ffcc00]"
-                      : "bg-[#ffcc00] text-black hover:bg-[#ffd633]",
-                  )}
+                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-[#ffcc00] px-3 py-2.5 text-xs font-black text-black shadow-md transition-all hover:bg-[#ffd633] active:scale-[0.98] cursor-pointer"
                 >
                   <CheckCircle2 className="size-4 stroke-[2.5]" />
-                  <span>{isBookedToday ? "Future Dates" : "Reserve Now"}</span>
+                  <span>{hasSearchedDates ? "Select Vehicle" : "Reserve Now"}</span>
                 </button>
               }
             />

@@ -11,9 +11,13 @@ import { IDLE_STATE } from "@/lib/action-state";
 
 export function LoginForm({
   flash,
+  errorFlash,
+  warningFlash,
   next,
 }: {
   flash?: string;
+  errorFlash?: string;
+  warningFlash?: string;
   next?: string;
 }) {
   const [state, formAction, isPending] = useActionState(signInAction, IDLE_STATE);
@@ -25,15 +29,33 @@ export function LoginForm({
       {flash ? (
         <p
           role="status"
-          className="rounded-xl border border-[#ffcc00]/40 bg-[#ffcc00]/10 px-3.5 py-2.5 text-sm text-foreground font-semibold"
+          className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-700 dark:text-emerald-300 font-semibold"
         >
           {flash}
         </p>
       ) : null}
 
+      {warningFlash ? (
+        <p
+          role="status"
+          className="rounded-xl border border-[#ffcc00]/40 bg-[#ffcc00]/10 px-3.5 py-2.5 text-sm text-foreground font-semibold"
+        >
+          {warningFlash}
+        </p>
+      ) : null}
+
+      {errorFlash ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs sm:text-sm text-red-500 dark:text-red-400 font-medium"
+        >
+          {errorFlash}
+        </p>
+      ) : null}
+
       <div className="space-y-1.5">
         <label htmlFor="login-email" className="auth-form-label text-xs sm:text-sm font-bold block">
-          Email Address
+          Email Address (Username)
         </label>
         <input
           id="login-email"

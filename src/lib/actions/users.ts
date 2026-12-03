@@ -18,6 +18,7 @@ import { revalidatePath } from "next/cache";
 
 import { getSupabase, requireRole } from "@/lib/auth";
 import { flashRedirect } from "@/lib/flash";
+import { queueEmail, resolveAppUrl } from "@/lib/queue";
 import { getAdminClient } from "@/lib/supabase-admin";
 import type { UserRole } from "@/lib/types";
 
@@ -386,13 +387,63 @@ export async function toggleUserVerificationAction(formData: FormData) {
   }
 
   const supabase = await getSupabase();
-  const { data: targetUser } = await supabase
-    .from("users")
-    .select("name, email")
-    .eq("id", userId)
-    .maybeSingle();
+  const db = getAdminClient() ?? supabase;
 
-  const { error } = await supabase
+  const [{ data: targetUser }, { data: currentRevs }] = await Promise.all([
+    db
+      .from("users")
+      .select("name, email, primary_id_url, secondary_id_url, proof_of_billing_url")
+      .eq("id", userId)
+      .maybeSingle(),
+    db
+      .from("user_document_revisions")
+      .select("doc_type, status")
+      .eq("user_id", userId)
+      .eq("is_current", true),
+  ]);
+
+  const typedTarget = targetUser as {
+    name?: string | null;
+    email?: string | null;
+    primary_id_url?: string | null;
+    secondary_id_url?: string | null;
+    proof_of_billing_url?: string | null;
+  } | null;
+
+  if (!typedTarget) {
+    flashRedirect(returnTo, "error", "Customer account not found.");
+  }
+
+  // Enforce PDF requirement: all 3 required documents must be uploaded & APPROVED before approving the account
+  if (verified) {
+    const missingDocs: string[] = [];
+    if (!typedTarget.primary_id_url) missingDocs.push("Valid ID 1");
+    if (!typedTarget.secondary_id_url) missingDocs.push("Valid ID 2");
+    if (!typedTarget.proof_of_billing_url) missingDocs.push("Proof of Billing");
+
+    if (missingDocs.length > 0) {
+      flashRedirect(
+        returnTo,
+        "error",
+        `Cannot approve account yet. Missing required document(s): ${missingDocs.join(", ")}.`,
+      );
+    }
+
+    const revList = (currentRevs ?? []) as Array<{ doc_type: string; status: string }>;
+    const requiredDocTypes = ["primary_id", "secondary_id", "proof_of_billing"] as const;
+    const revByType = new Map(revList.map((r) => [r.doc_type, r.status]));
+    const unapproved = requiredDocTypes.filter((dt) => revByType.get(dt) !== "APPROVED");
+
+    if (revList.length > 0 && unapproved.length > 0) {
+      flashRedirect(
+        returnTo,
+        "error",
+        "All 3 required documents (Valid ID 1, Valid ID 2, Proof of Billing) must be individually marked APPROVED before approving this account.",
+      );
+    }
+  }
+
+  const { error } = await db
     .from("users")
     .update({
       id_verified: verified,
@@ -407,9 +458,9 @@ export async function toggleUserVerificationAction(formData: FormData) {
     flashRedirect(returnTo, "error", `Failed to update verification: ${error.message}`);
   }
 
-  // Sync current pending document revisions when approving account
+  // Sync current document revisions when approving account (handles legacy accounts without revision rows)
   if (verified) {
-    await supabase
+    await db
       .from("user_document_revisions")
       .update({
         status: "APPROVED",
@@ -421,26 +472,19 @@ export async function toggleUserVerificationAction(formData: FormData) {
       .eq("is_current", true);
   }
 
-  // Task 6: Send automated Account Approved / Rejected email
-  const typedTarget = targetUser as { name?: string | null; email?: string | null } | null;
-  if (typedTarget?.email) {
+  // Section 13: Send automated Account Approved / Rejected email via queueEmail
+  if (typedTarget.email) {
     try {
-      const [{ sendTransactionalEmail }, { buildAccountApprovedEmail, buildAccountRejectedEmail }] =
-        await Promise.all([
-          import("@/lib/email-service"),
-          import("@/lib/emails/templates"),
-        ]);
-      const mail = verified
-        ? buildAccountApprovedEmail({ name: typedTarget.name || "Customer" })
-        : buildAccountRejectedEmail({
-            name: typedTarget.name || "Customer",
-            remarks,
-          });
-      await sendTransactionalEmail({
-        to: typedTarget.email,
-        subject: mail.subject,
-        html: mail.html,
-        text: mail.text,
+      const appUrl = resolveAppUrl();
+      await queueEmail({
+        type: verified ? "account_approved" : "account_rejected",
+        email: typedTarget.email,
+        data: {
+          name: typedTarget.name || "Customer",
+          remarks,
+          loginUrl: `${appUrl}/login`,
+          documentsUrl: `${appUrl}/user/profile?tab=documents`,
+        },
       });
     } catch (mailErr) {
       console.error("[toggleUserVerificationAction] email failed:", mailErr);
@@ -453,48 +497,37 @@ export async function toggleUserVerificationAction(formData: FormData) {
   revalidatePath("/staff/bookings");
   revalidatePath("/shared/booking_details");
   revalidatePath("/user/profile");
+  revalidatePath("/user/dashboard");
 
   flashRedirect(
     returnTo,
     "success",
     verified
-      ? "Customer account APPROVED! Approval email sent and customer can now book vehicles."
-      : "Customer verification status updated and notification sent.",
+      ? "Customer account VERIFIED / APPROVED! Approval email sent and customer can now book vehicles."
+      : "Customer verification status updated and notification email sent.",
   );
 }
 
 /**
- * Per-document review action (Task 3 & Task 6):
- * Allows Admin/Staff to approve or reject a specific user document revision
- * with remarks, triggering an automated Document Replacement email when rejected.
+ * Per-document review action (PDF Admin Review & Section 13):
+ * Allows Admin/Staff to set an individual document to APPROVED, PENDING_REVIEW,
+ * or REJECTED (with remarks), triggering an automated Document Replacement email
+ * when rejected.
  */
 export async function reviewUserDocumentAction(formData: FormData) {
   const session = await requireRole("admin", "staff");
   const revisionId = int(formData, "revision_id");
   const userId = int(formData, "user_id");
-  const decision = str(formData, "decision"); // "APPROVED" | "REJECTED"
+  const rawDocType = str(formData, "doc_type");
+  const decision = str(formData, "decision"); // "APPROVED" | "REJECTED" | "PENDING_REVIEW"
   const remarks = str(formData, "admin_remarks") || null;
   const returnTo = str(formData, "return_to") || "/admin/users?role=user";
 
-  if (!revisionId || !userId || (decision !== "APPROVED" && decision !== "REJECTED")) {
+  if (
+    !userId ||
+    (decision !== "APPROVED" && decision !== "REJECTED" && decision !== "PENDING_REVIEW")
+  ) {
     flashRedirect(returnTo, "error", "Invalid document review parameters.");
-  }
-
-  const supabase = await getSupabase();
-  const { data: rev, error } = await supabase
-    .from("user_document_revisions")
-    .update({
-      status: decision,
-      admin_remarks: decision === "REJECTED" ? remarks || "Please upload a clearer copy." : null,
-      reviewed_by: session.userId,
-      reviewed_at: new Date().toISOString(),
-    })
-    .eq("id", revisionId)
-    .select("doc_type")
-    .maybeSingle();
-
-  if (error) {
-    flashRedirect(returnTo, "error", `Document review failed: ${error.message}`);
   }
 
   const docLabels: Record<string, string> = {
@@ -502,20 +535,92 @@ export async function reviewUserDocumentAction(formData: FormData) {
     secondary_id: "Valid ID 2 (Secondary ID)",
     proof_of_billing: "Proof of Billing",
   };
-  const docType = (rev as { doc_type?: string } | null)?.doc_type ?? "primary_id";
+  const colMap: Record<string, "primary_id_url" | "secondary_id_url" | "proof_of_billing_url"> = {
+    primary_id: "primary_id_url",
+    secondary_id: "secondary_id_url",
+    proof_of_billing: "proof_of_billing_url",
+  };
+
+  const supabase = await getSupabase();
+  const db = getAdminClient() ?? supabase;
+  const nowIso = new Date().toISOString();
+  const cleanRemarks =
+    decision === "REJECTED"
+      ? remarks || "Please upload a clearer, readable copy of this document."
+      : decision === "PENDING_REVIEW"
+        ? remarks
+        : null;
+
+  let docType = rawDocType || "primary_id";
+
+  if (revisionId > 0) {
+    const { data: rev, error } = await db
+      .from("user_document_revisions")
+      .update({
+        status: decision,
+        admin_remarks: cleanRemarks,
+        reviewed_by: session.userId,
+        reviewed_at: nowIso,
+      })
+      .eq("id", revisionId)
+      .eq("user_id", userId)
+      .select("doc_type")
+      .maybeSingle();
+
+    if (error) {
+      flashRedirect(returnTo, "error", `Document review failed: ${error.message}`);
+    }
+    if ((rev as { doc_type?: string } | null)?.doc_type) {
+      docType = (rev as { doc_type: string }).doc_type;
+    }
+  } else {
+    // Legacy user document without a revision row yet: seed v1 row with this review decision
+    const col = colMap[docType];
+    if (!col) {
+      flashRedirect(returnTo, "error", "Invalid document type.");
+    }
+    const { data: uRow } = await db
+      .from("users")
+      .select("id, primary_id_url, secondary_id_url, proof_of_billing_url")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const filePath = (uRow as Record<string, string | null> | null)?.[col];
+    if (!filePath) {
+      flashRedirect(returnTo, "error", "No uploaded file found for this document slot.");
+    }
+
+    const { error: insErr } = await db.from("user_document_revisions").insert({
+      user_id: userId,
+      doc_type: docType,
+      version: 1,
+      file_path: filePath,
+      file_name: filePath.split("/").pop() || docType,
+      status: decision,
+      admin_remarks: cleanRemarks,
+      is_current: true,
+      reviewed_by: session.userId,
+      reviewed_at: nowIso,
+    });
+
+    if (insErr) {
+      flashRedirect(returnTo, "error", `Document review failed: ${insErr.message}`);
+    }
+  }
+
   const documentLabel = docLabels[docType] ?? "Verification Document";
 
   if (decision === "REJECTED") {
-    await supabase
+    await db
       .from("users")
       .update({
         account_status: "REJECTED",
         id_verified: false,
-        account_verification_remarks: remarks || `${documentLabel} requires replacement.`,
+        account_verification_remarks: cleanRemarks || `${documentLabel} requires replacement.`,
       })
       .eq("id", userId);
 
-    const { data: targetUser } = await supabase
+    const { data: targetUser } = await db
       .from("users")
       .select("name, email")
       .eq("id", userId)
@@ -524,34 +629,72 @@ export async function reviewUserDocumentAction(formData: FormData) {
     const typedTarget = targetUser as { name?: string | null; email?: string | null } | null;
     if (typedTarget?.email) {
       try {
-        const [{ sendTransactionalEmail }, { buildDocumentReplacementEmail }] = await Promise.all([
-          import("@/lib/email-service"),
-          import("@/lib/emails/templates"),
-        ]);
-        const mail = buildDocumentReplacementEmail({
-          name: typedTarget.name || "Customer",
-          documentLabel,
-          remarks: remarks || "Please upload a clearer, readable copy of this document.",
-        });
-        await sendTransactionalEmail({
-          to: typedTarget.email,
-          subject: mail.subject,
-          html: mail.html,
-          text: mail.text,
+        await queueEmail({
+          type: "document_replacement",
+          email: typedTarget.email,
+          data: {
+            name: typedTarget.name || "Customer",
+            documentLabel,
+            remarks: cleanRemarks || "Please upload a clearer, readable copy of this document.",
+            documentsUrl: `${resolveAppUrl()}/user/profile?tab=documents`,
+          },
         });
       } catch (mailErr) {
         console.error("[reviewUserDocumentAction] replacement email failed:", mailErr);
       }
     }
+  } else if (decision === "PENDING_REVIEW") {
+    await db
+      .from("users")
+      .update({
+        account_status: "PENDING_VERIFICATION",
+        id_verified: false,
+      })
+      .eq("id", userId);
+  } else if (decision === "APPROVED") {
+    // If account was previously REJECTED and no other current doc is REJECTED, return to PENDING_VERIFICATION
+    const { data: remainingRevs } = await db
+      .from("user_document_revisions")
+      .select("status")
+      .eq("user_id", userId)
+      .eq("is_current", true);
+
+    const hasRejected = (remainingRevs ?? []).some(
+      (r) => (r as { status: string }).status === "REJECTED",
+    );
+
+    const { data: userStatusRow } = await db
+      .from("users")
+      .select("account_status")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (
+      !hasRejected &&
+      (userStatusRow as { account_status?: string } | null)?.account_status === "REJECTED"
+    ) {
+      await db
+        .from("users")
+        .update({
+          account_status: "PENDING_VERIFICATION",
+          account_verification_remarks: null,
+        })
+        .eq("id", userId);
+    }
   }
 
   revalidatePath("/admin/users");
+  revalidatePath("/staff/customers");
   revalidatePath("/user/profile");
+  revalidatePath("/user/dashboard");
+  revalidatePath(returnTo);
   flashRedirect(
     returnTo,
     "success",
     decision === "APPROVED"
-      ? `${documentLabel} approved.`
-      : `${documentLabel} rejected and replacement email sent to customer.`,
+      ? `${documentLabel} marked APPROVED.`
+      : decision === "PENDING_REVIEW"
+        ? `${documentLabel} set to PENDING REVIEW.`
+        : `${documentLabel} marked REJECTED / FOR REPLACEMENT and notification email sent.`,
   );
 }

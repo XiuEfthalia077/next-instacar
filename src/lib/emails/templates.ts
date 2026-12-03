@@ -8,6 +8,17 @@
  * table structures, button styles, and footer branding.
  */
 
+const SUPPORT_NUMBERS = "0991 590 7335 / 0917 554 0394";
+
+export function escapeEmailHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function emailWrapper({
   heading,
   subheading,
@@ -18,13 +29,15 @@ export function emailWrapper({
   content: string;
 }): string {
   const year = new Date().getFullYear();
+  const safeHeading = escapeEmailHtml(heading);
+  const safeSubheading = subheading ? escapeEmailHtml(subheading) : undefined;
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${heading}</title>
+  <title>${safeHeading}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #0d0d0d; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #ffffff; -webkit-font-smoothing: antialiased;">
   <div style="background-color: #0d0d0d; width: 100%; padding: 32px 12px; box-sizing: border-box;">
@@ -35,11 +48,11 @@ export function emailWrapper({
           INSTACAR RENTAL SERVICE
         </p>
         <h1 style="margin: 0; font-size: 24px; font-weight: 900; color: #000000; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.2;">
-          ${heading}
+          ${safeHeading}
         </h1>
         ${
-          subheading
-            ? `<p style="margin: 8px 0 0 0; font-size: 13px; font-weight: 700; color: #222222;">${subheading}</p>`
+          safeSubheading
+            ? `<p style="margin: 8px 0 0 0; font-size: 13px; font-weight: 700; color: #222222;">${safeSubheading}</p>`
             : ""
         }
       </div>
@@ -51,7 +64,7 @@ export function emailWrapper({
         <!-- Unified Footer -->
         <div style="margin-top: 36px; padding-top: 24px; border-top: 1px solid #282828; text-align: center; font-size: 12px; color: #777777; line-height: 1.6;">
           <p style="margin: 0 0 8px 0;">
-            Need immediate assistance? Contact InstaCar at <strong style="color: #ffcc00;">0991 590 7335 / 0917 554 0394</strong>
+            Need immediate assistance? Contact InstaCar at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>
           </p>
           <p style="margin: 0; text-transform: uppercase; letter-spacing: 0.5px; font-size: 11px; color: #555555;">
             &copy; ${year} InstaCar Rental Service Philippines. All rights reserved.
@@ -427,7 +440,7 @@ export function buildInquiryUserEmail({
     </div>
 
     <p style="color: #cccccc; font-size: 14px; margin: 20px 0 0 0;">
-      Our support team typically responds within <strong>2 to 4 business hours</strong> (8:00 AM – 8:00 PM PHT). For urgent dispatch requests, feel free to call our direct hotline at +63 (917) 000-0000.
+      Our support team typically responds within <strong>2 to 4 business hours</strong> (8:00 AM – 8:00 PM PHT). For urgent dispatch requests, feel free to call our direct hotline at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
     </p>
   `;
 
@@ -438,7 +451,7 @@ export function buildInquiryUserEmail({
       subheading: "Thank you for contacting us",
       content,
     }),
-    text: `Hello ${safeName},\n\nWe have received your inquiry: "${subject}". Our team will respond shortly.\n\nThank you for choosing InstaCar!`,
+    text: `Hello ${safeName},\n\nWe have received your inquiry: "${subject}". Our team will respond shortly.\nFor urgent inquiries, contact InstaCar at ${SUPPORT_NUMBERS}.\n\nThank you for choosing InstaCar!`,
   };
 }
 
@@ -508,8 +521,75 @@ export function buildInquiryAdminEmail({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Task 6: Account Verification, Document Replacement & Booking Staff Emails  */
+/* Task 6 & Section 13: Account, Document & Booking Lifecycle Emails          */
 /* -------------------------------------------------------------------------- */
+
+export function buildEmailVerificationEmail({
+  name,
+  verificationUrl,
+  otp,
+  expiresInMinutes = 30,
+  isEmailChange = false,
+}: {
+  name?: string;
+  verificationUrl?: string;
+  otp?: string;
+  expiresInMinutes?: number;
+  isEmailChange?: boolean;
+}) {
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const title = isEmailChange ? "Verify Your New Email Address" : "Verify Your Email Address";
+  const subheading = isEmailChange
+    ? "Confirm your updated InstaCar login email"
+    : "Complete your InstaCar registration";
+  const intro = isEmailChange
+    ? "We received a request to change the registered email address on your InstaCar account. Please verify your new email address before signing in with it."
+    : "Thank you for registering with InstaCar! Please verify your active email address to complete your registration and access your account.";
+
+  const otpBlock = otp
+    ? `
+    <div style="background-color: #121212; border: 2px dashed #ffcc00; border-radius: 14px; padding: 22px 20px; margin: 22px 0; text-align: center;">
+      <span style="font-size: 12px; font-weight: 800; color: #888888; text-transform: uppercase; letter-spacing: 2px; display: block;">
+        EMAIL VERIFICATION CODE
+      </span>
+      <div style="font-size: 36px; font-weight: 900; letter-spacing: 8px; color: #ffcc00; margin: 10px 0; font-family: 'Courier New', Courier, monospace;">
+        ${escapeEmailHtml(otp)}
+      </div>
+      <span style="font-size: 12px; color: #999999;">
+        Valid for <strong style="color: #ffffff;">${expiresInMinutes} minutes</strong>
+      </span>
+    </div>`
+    : "";
+
+  const buttonBlock = verificationUrl
+    ? emailButton({
+        href: verificationUrl,
+        label: isEmailChange ? "Verify New Email" : "Verify Email Address",
+      })
+    : "";
+
+  const content = `
+    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
+    <p style="color: #cccccc; margin: 0 0 18px 0;">${intro}</p>
+    ${otpBlock}
+    ${buttonBlock}
+    <p style="color: #999999; font-size: 13px; margin: 16px 0 0 0;">
+      Unverified email addresses cannot log in to InstaCar. If you did not request this, you can safely ignore this message or contact us at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
+    </p>
+  `;
+
+  return {
+    subject: isEmailChange
+      ? "InstaCar — Verify Your New Email Address"
+      : "InstaCar — Verify Your Email Address",
+    html: emailWrapper({
+      heading: title,
+      subheading,
+      content,
+    }),
+    text: `Hello ${name || "Valued Customer"},\n\n${intro}${otp ? `\n\nVerification Code: ${otp} (valid for ${expiresInMinutes} minutes)` : ""}${verificationUrl ? `\n\nVerify here: ${verificationUrl}` : ""}\n\nNeed help? Contact InstaCar at ${SUPPORT_NUMBERS}.`,
+  };
+}
 
 export function buildAccountApprovedEmail({
   name,
@@ -518,27 +598,27 @@ export function buildAccountApprovedEmail({
   name: string;
   loginUrl?: string;
 }) {
-  const safeName = name || "Valued Customer";
+  const safeName = escapeEmailHtml(name || "Valued Customer");
   const content = `
     <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
     <p style="color: #cccccc; margin: 0 0 18px 0;">
-      Great news! Your InstaCar account and verification documents have been <strong style="color: #34d399;">APPROVED</strong>.
+      Great news! Your InstaCar account and verification documents are now <strong style="color: #34d399;">VERIFIED / APPROVED</strong>.
     </p>
     <div style="background-color: #1a1a1a; border-left: 4px solid #10b981; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
       <p style="margin: 0; color: #dddddd; font-size: 14px;">
-        Your valid IDs and proof of billing are now verified on file. You can book any available vehicle immediately without re-uploading your identity documents.
+        Your 2 Valid IDs and Proof of Billing are verified on file. You can now proceed with online vehicle bookings anytime without re-uploading your identity documents.
       </p>
     </div>
     ${emailButton({ href: loginUrl, label: "Book a Vehicle Now" })}
   `;
   return {
-    subject: "InstaCar — Your Account Has Been Approved!",
+    subject: "InstaCar — Your Account Has Been Verified / Approved!",
     html: emailWrapper({
-      heading: "Account Approved",
+      heading: "Account Verified / Approved",
       subheading: "You are now verified to rent with InstaCar",
       content,
     }),
-    text: `Hello ${safeName}, your InstaCar account has been APPROVED! Log in at ${loginUrl} to book your vehicle.`,
+    text: `Hello ${name || "Valued Customer"}, your InstaCar account is now VERIFIED / APPROVED! Log in at ${loginUrl} to book your vehicle. Questions? Call ${SUPPORT_NUMBERS}.`,
   };
 }
 
@@ -551,8 +631,9 @@ export function buildAccountRejectedEmail({
   remarks?: string | null;
   documentsUrl?: string;
 }) {
-  const safeName = name || "Valued Customer";
-  const safeRemarks = remarks || "One or more submitted documents require a clearer copy.";
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const rawRemarks = remarks || "One or more submitted documents require a clearer copy.";
+  const safeRemarks = escapeEmailHtml(rawRemarks);
   const content = `
     <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
     <p style="color: #cccccc; margin: 0 0 18px 0;">
@@ -576,7 +657,7 @@ export function buildAccountRejectedEmail({
       subheading: "Please review admin remarks and re-upload",
       content,
     }),
-    text: `Hello ${safeName}, your InstaCar verification requires an update. Admin Remarks: ${safeRemarks}. Update your documents at ${documentsUrl}.`,
+    text: `Hello ${name || "Valued Customer"}, your InstaCar verification requires an update. Admin Remarks: ${rawRemarks}. Update your documents at ${documentsUrl} or contact ${SUPPORT_NUMBERS}.`,
   };
 }
 
@@ -591,17 +672,20 @@ export function buildDocumentReplacementEmail({
   remarks: string;
   documentsUrl?: string;
 }) {
-  const safeName = name || "Valued Customer";
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const safeDocLabel = escapeEmailHtml(documentLabel || "Verification Document");
+  const rawRemarks = remarks || "Please upload a clearer, readable copy of this document.";
+  const safeRemarks = escapeEmailHtml(rawRemarks);
   const content = `
     <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
     <p style="color: #cccccc; margin: 0 0 18px 0;">
-      Your submitted document (<strong>${documentLabel}</strong>) was marked as <strong style="color: #fb7185;">Rejected / For Replacement</strong>.
+      Your submitted document (<strong>${safeDocLabel}</strong>) was marked as <strong style="color: #fb7185;">REJECTED / FOR REPLACEMENT</strong>.
     </p>
     <div style="background-color: #1a1a1a; border-left: 4px solid #f43f5e; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
       <p style="margin: 0 0 6px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #fb7185; font-weight: 800;">
         Admin Remark
       </p>
-      <p style="margin: 0; color: #ffffff; font-size: 14px;">${remarks}</p>
+      <p style="margin: 0; color: #ffffff; font-size: 14px;">${safeRemarks}</p>
     </div>
     ${emailButton({ href: documentsUrl, label: "Replace / Re-upload Document" })}
   `;
@@ -609,10 +693,89 @@ export function buildDocumentReplacementEmail({
     subject: `InstaCar — Document Replacement Requested (${documentLabel})`,
     html: emailWrapper({
       heading: "Document Replacement Needed",
-      subheading: documentLabel,
+      subheading: `${documentLabel} • Rejected / For Replacement`,
       content,
     }),
-    text: `Hello ${safeName}, please replace your ${documentLabel}. Admin Remark: ${remarks}. Re-upload at ${documentsUrl}.`,
+    text: `Hello ${name || "Valued Customer"}, your ${documentLabel} was marked REJECTED / FOR REPLACEMENT. Admin Remark: ${rawRemarks}. Re-upload at ${documentsUrl} or call ${SUPPORT_NUMBERS}.`,
+  };
+}
+
+export function buildDocumentReuploadedCustomerEmail({
+  name,
+  documentLabel,
+  version,
+  documentsUrl = "https://www.instacarbookings.com/user/profile?tab=documents",
+}: {
+  name: string;
+  documentLabel: string;
+  version?: number;
+  documentsUrl?: string;
+}) {
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const safeDocLabel = escapeEmailHtml(documentLabel || "Verification Document");
+  const versionText = version ? ` (Revision v${version})` : "";
+  const content = `
+    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
+    <p style="color: #cccccc; margin: 0 0 18px 0;">
+      We have received your updated document for <strong>${safeDocLabel}${escapeEmailHtml(versionText)}</strong>. Its verification status is now <strong style="color: #fbbf24;">PENDING REVIEW</strong>.
+    </p>
+    <div style="background-color: #1a1a1a; border-left: 4px solid #ffcc00; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
+      <p style="margin: 0; color: #dddddd; font-size: 14px;">
+        Our verification team has been notified and will review your new submission shortly. For faster verification, please contact us at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
+      </p>
+    </div>
+    ${emailButton({ href: documentsUrl, label: "View My Documents" })}
+  `;
+  return {
+    subject: `InstaCar — Document Re-uploaded (${documentLabel})`,
+    html: emailWrapper({
+      heading: "Document Received",
+      subheading: `${documentLabel} • Pending Review`,
+      content,
+    }),
+    text: `Hello ${name || "Valued Customer"}, we received your re-uploaded ${documentLabel}${versionText}. Status: PENDING REVIEW. For faster verification, call ${SUPPORT_NUMBERS}. View at ${documentsUrl}.`,
+  };
+}
+
+export function buildDocumentReuploadedAdminEmail({
+  customerName,
+  customerEmail,
+  userId,
+  documentLabel,
+  version,
+  adminUrl = "https://www.instacarbookings.com/admin/users?role=user",
+}: {
+  customerName: string;
+  customerEmail?: string | null;
+  userId?: number;
+  documentLabel: string;
+  version?: number;
+  adminUrl?: string;
+}) {
+  const safeCustomer = escapeEmailHtml(customerName || "Customer");
+  const safeDocLabel = escapeEmailHtml(documentLabel || "Verification Document");
+  const versionText = version ? `v${version}` : "Updated";
+  const content = `
+    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Document Re-upload Notification</p>
+    <p style="color: #cccccc; margin: 0 0 18px 0;">
+      <strong>${safeCustomer}</strong> has re-uploaded a verification document and is awaiting admin/staff review.
+    </p>
+    <div style="background-color: #1a1a1a; border: 1px solid #282828; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Customer:</strong> ${safeCustomer}${userId ? ` (ID #${userId})` : ""}</p>
+      ${customerEmail ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Email:</strong> ${escapeEmailHtml(customerEmail)}</p>` : ""}
+      <p style="margin: 4px 0; color: #ffcc00; font-size: 13px;"><strong>Document:</strong> ${safeDocLabel} (${escapeEmailHtml(versionText)})</p>
+      <p style="margin: 4px 0; color: #fbbf24; font-size: 13px;"><strong>Status:</strong> PENDING REVIEW</p>
+    </div>
+    ${emailButton({ href: adminUrl, label: "Review Document in Admin" })}
+  `;
+  return {
+    subject: `[Admin Alert] Document Re-uploaded — ${customerName || "Customer"} (${documentLabel})`,
+    html: emailWrapper({
+      heading: "Document Re-uploaded",
+      subheading: `${documentLabel} • Action Needed`,
+      content,
+    }),
+    text: `Customer ${customerName || "Customer"} re-uploaded ${documentLabel} (${versionText}). Review at ${adminUrl}.`,
   };
 }
 
@@ -622,39 +785,56 @@ export function buildBookingPendingVerificationEmail({
   carName,
   startDate,
   endDate,
+  pickupTime,
+  returnTime,
+  fulfillmentType,
+  deliveryAddress,
   totalAmount,
+  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
 }: {
   name: string;
   bookingId: number;
   carName: string;
   startDate: string;
   endDate: string;
+  pickupTime?: string;
+  returnTime?: string;
+  fulfillmentType?: string;
+  deliveryAddress?: string | null;
   totalAmount: number;
+  dashboardUrl?: string;
 }) {
-  const safeName = name || "Valued Customer";
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const safeCar = escapeEmailHtml(carName || "Vehicle");
+  const scheduleStart = pickupTime ? `${startDate} • ${pickupTime}` : startDate;
+  const scheduleEnd = returnTime ? `${endDate} • ${returnTime}` : endDate;
   const content = `
     <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
     <p style="color: #cccccc; margin: 0 0 18px 0;">
-      <strong>BOOKING SUBMITTED SUCCESSFULLY!</strong> Your booking (<strong>#BK-${bookingId}</strong>) and payment receipt are currently under review by our staff.
+      <strong>BOOKING SUBMITTED SUCCESSFULLY!</strong> Your booking (<strong>#BK-${bookingId}</strong>) and submitted requirements are currently under review by our staff.
     </p>
     <div style="background-color: #1a1a1a; border: 1px solid #282828; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0 0 8px 0; color: #ffcc00; font-weight: 800; font-size: 14px;">${carName}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Dates:</strong> ${startDate} to ${endDate}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Estimated Total:</strong> ₱${Number(totalAmount).toLocaleString("en-PH", { minimumFractionDigits: 2 })}</p>
+      <p style="margin: 0 0 8px 0; color: #ffcc00; font-weight: 800; font-size: 14px;">${safeCar}</p>
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Pick-up:</strong> ${escapeEmailHtml(scheduleStart)}</p>
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Return:</strong> ${escapeEmailHtml(scheduleEnd)}</p>
+      ${fulfillmentType ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Fulfillment:</strong> ${escapeEmailHtml(fulfillmentType)}</p>` : ""}
+      ${deliveryAddress ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Location:</strong> ${escapeEmailHtml(deliveryAddress)}</p>` : ""}
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Total Rental Amount:</strong> ₱${Number(totalAmount).toLocaleString("en-PH", { minimumFractionDigits: 2 })}</p>
       <p style="margin: 4px 0; color: #fbbf24; font-size: 13px;"><strong>Status:</strong> PENDING VERIFICATION</p>
     </div>
     <p style="color: #cccccc; font-size: 13px;">
-      Please wait for our staff to verify your payment and confirm your booking. For faster confirmation, contact us at <strong style="color: #ffcc00;">0991 590 7335 / 0917 554 0394</strong>.
+      Please wait for our staff to verify your documents and payment and confirm your booking. For faster confirmation, please contact us: <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
     </p>
+    ${emailButton({ href: dashboardUrl, label: "Track Booking Status" })}
   `;
   return {
     subject: `InstaCar — Booking #BK-${bookingId} Submitted (Pending Verification)`,
     html: emailWrapper({
       heading: "Booking Submitted",
-      subheading: `Reference #BK-${bookingId} • Pending Staff Verification`,
+      subheading: `Reference #BK-${bookingId} • Pending Verification`,
       content,
     }),
-    text: `BOOKING SUBMITTED SUCCESSFULLY! Your booking #BK-${bookingId} (${carName}, ${startDate} to ${endDate}) is currently PENDING VERIFICATION. For faster confirmation, contact 0991 590 7335 / 0917 554 0394.`,
+    text: `BOOKING SUBMITTED SUCCESSFULLY! Your booking #BK-${bookingId} (${carName}, ${scheduleStart} to ${scheduleEnd}) is currently PENDING VERIFICATION. Please wait for our staff to verify your documents and payment. For faster confirmation, contact us: ${SUPPORT_NUMBERS}.`,
   };
 }
 
@@ -665,6 +845,7 @@ export function buildBookingConfirmedByStaffEmail({
   startDate,
   endDate,
   fulfillmentType,
+  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
 }: {
   name: string;
   bookingId: number;
@@ -672,22 +853,25 @@ export function buildBookingConfirmedByStaffEmail({
   startDate: string;
   endDate: string;
   fulfillmentType: string;
+  dashboardUrl?: string;
 }) {
-  const safeName = name || "Valued Customer";
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const safeCar = escapeEmailHtml(carName || "Vehicle");
   const content = `
     <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
     <p style="color: #cccccc; margin: 0 0 18px 0;">
       Your booking <strong style="color: #34d399;">#BK-${bookingId}</strong> has been verified and <strong>CONFIRMED</strong> by our staff!
     </p>
     <div style="background-color: #1a1a1a; border-left: 4px solid #10b981; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0 0 8px 0; color: #ffcc00; font-weight: 800; font-size: 14px;">${carName}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Rental Period:</strong> ${startDate} to ${endDate}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Fulfillment:</strong> ${fulfillmentType}</p>
+      <p style="margin: 0 0 8px 0; color: #ffcc00; font-weight: 800; font-size: 14px;">${safeCar}</p>
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Rental Period:</strong> ${escapeEmailHtml(startDate)} to ${escapeEmailHtml(endDate)}</p>
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Fulfillment:</strong> ${escapeEmailHtml(fulfillmentType)}</p>
       <p style="margin: 4px 0; color: #34d399; font-size: 13px;"><strong>Status:</strong> CONFIRMED</p>
     </div>
     <p style="color: #cccccc; font-size: 13px;">
-      Need any adjustments or delivery coordination? Reach us anytime at <strong style="color: #ffcc00;">0991 590 7335 / 0917 554 0394</strong>.
+      Need any adjustments or delivery coordination? Reach us anytime at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
     </p>
+    ${emailButton({ href: dashboardUrl, label: "View Booking Details" })}
   `;
   return {
     subject: `InstaCar — Booking #BK-${bookingId} Confirmed!`,
@@ -696,6 +880,176 @@ export function buildBookingConfirmedByStaffEmail({
       subheading: `Reference #BK-${bookingId} • Ready for Your Trip`,
       content,
     }),
-    text: `Hello ${safeName}, your InstaCar booking #BK-${bookingId} (${carName}, ${startDate} to ${endDate}) has been CONFIRMED by our staff!`,
+    text: `Hello ${name || "Valued Customer"}, your InstaCar booking #BK-${bookingId} (${carName}, ${startDate} to ${endDate}) has been CONFIRMED by our staff! Questions? Call ${SUPPORT_NUMBERS}.`,
+  };
+}
+
+export function buildPaymentReceivedEmail({
+  name,
+  bookingId,
+  amount,
+  paymentMethod = "Cash / Transfer",
+  referenceNumber,
+  remainingBalance,
+  notes,
+  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
+}: {
+  name: string;
+  bookingId: number;
+  amount: number;
+  paymentMethod?: string;
+  referenceNumber?: string | null;
+  remainingBalance?: number | null;
+  notes?: string | null;
+  dashboardUrl?: string;
+}) {
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const formattedAmount = Number(amount).toLocaleString("en-PH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const formattedRemaining =
+    remainingBalance !== undefined && remainingBalance !== null
+      ? Number(remainingBalance).toLocaleString("en-PH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })
+      : null;
+
+  const content = `
+    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
+    <p style="color: #cccccc; margin: 0 0 18px 0;">
+      We have received and recorded your payment for booking <strong style="color: #34d399;">#BK-${bookingId}</strong>.
+    </p>
+    <div style="background-color: #1a1a1a; border-left: 4px solid #10b981; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
+      <p style="margin: 4px 0; color: #34d399; font-size: 18px; font-weight: 900;">₱${formattedAmount} Received</p>
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Payment Method:</strong> ${escapeEmailHtml(paymentMethod)}</p>
+      ${referenceNumber ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Reference #:</strong> ${escapeEmailHtml(referenceNumber)}</p>` : ""}
+      ${formattedRemaining !== null ? `<p style="margin: 4px 0; color: #ffcc00; font-size: 13px;"><strong>Remaining Balance:</strong> ₱${formattedRemaining}</p>` : ""}
+      ${notes ? `<p style="margin: 6px 0 0 0; color: #aaaaaa; font-size: 12px;"><strong>Notes:</strong> ${escapeEmailHtml(notes)}</p>` : ""}
+    </div>
+    ${emailButton({ href: dashboardUrl, label: "View Payment & Booking" })}
+  `;
+  return {
+    subject: `InstaCar — Payment Received for Booking #BK-${bookingId}`,
+    html: emailWrapper({
+      heading: "Payment Received",
+      subheading: `Reference #BK-${bookingId}`,
+      content,
+    }),
+    text: `Hello ${name || "Valued Customer"}, we received your payment of PHP ${formattedAmount} via ${paymentMethod} for booking #BK-${bookingId}.${formattedRemaining !== null ? ` Remaining balance: PHP ${formattedRemaining}.` : ""} Contact ${SUPPORT_NUMBERS} for assistance.`,
+  };
+}
+
+export function buildPaymentIssueEmail({
+  name,
+  bookingId,
+  issueRemarks,
+  carName,
+  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
+}: {
+  name: string;
+  bookingId: number;
+  issueRemarks: string;
+  carName?: string | null;
+  dashboardUrl?: string;
+}) {
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const rawRemarks = issueRemarks || "We could not verify your uploaded payment receipt. Please re-upload a clear receipt or contact our staff.";
+  const safeRemarks = escapeEmailHtml(rawRemarks);
+
+  const content = `
+    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
+    <p style="color: #cccccc; margin: 0 0 18px 0;">
+      There is an issue with the payment verification for your booking <strong>#BK-${bookingId}</strong>${carName ? ` (${escapeEmailHtml(carName)})` : ""}.
+    </p>
+    <div style="background-color: #1a1a1a; border-left: 4px solid #f43f5e; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
+      <p style="margin: 0 0 6px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #fb7185; font-weight: 800;">
+        Payment Verification Remarks
+      </p>
+      <p style="margin: 0; color: #ffffff; font-size: 14px;">${safeRemarks}</p>
+    </div>
+    <p style="color: #cccccc; font-size: 13px;">
+      Please contact our team immediately at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong> or check your booking dashboard to resolve this and avoid reservation delays.
+    </p>
+    ${emailButton({ href: dashboardUrl, label: "View Booking Details" })}
+  `;
+  return {
+    subject: `InstaCar — Payment Verification Issue on Booking #BK-${bookingId}`,
+    html: emailWrapper({
+      heading: "Payment Verification Issue",
+      subheading: `Action Required • #BK-${bookingId}`,
+      content,
+    }),
+    text: `Hello ${name || "Valued Customer"}, there is a payment verification issue for booking #BK-${bookingId}. Remarks: ${rawRemarks}. Please contact ${SUPPORT_NUMBERS} or check ${dashboardUrl}.`,
+  };
+}
+
+export function buildBookingUpdatedEmail({
+  name,
+  bookingId,
+  carName,
+  previousCarName,
+  startDate,
+  endDate,
+  pickupTime,
+  returnTime,
+  fulfillmentType,
+  totalPrice,
+  changeSummary,
+  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
+}: {
+  name: string;
+  bookingId: number;
+  carName: string;
+  previousCarName?: string | null;
+  startDate: string;
+  endDate: string;
+  pickupTime?: string;
+  returnTime?: string;
+  fulfillmentType?: string;
+  totalPrice?: number | null;
+  changeSummary?: string | null;
+  dashboardUrl?: string;
+}) {
+  const safeName = escapeEmailHtml(name || "Valued Customer");
+  const safeCar = escapeEmailHtml(carName || "Vehicle");
+  const scheduleStart = pickupTime ? `${startDate} • ${pickupTime}` : startDate;
+  const scheduleEnd = returnTime ? `${endDate} • ${returnTime}` : endDate;
+  const formattedTotal =
+    totalPrice !== undefined && totalPrice !== null
+      ? Number(totalPrice).toLocaleString("en-PH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })
+      : null;
+
+  const content = `
+    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
+    <p style="color: #cccccc; margin: 0 0 18px 0;">
+      Your reservation <strong style="color: #ffcc00;">#BK-${bookingId}</strong> has been updated with revised schedule or vehicle details.
+    </p>
+    <div style="background-color: #1a1a1a; border-left: 4px solid #ffcc00; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
+      ${previousCarName && previousCarName !== carName ? `<p style="margin: 4px 0; color: #999999; font-size: 13px;"><strong>Previous Vehicle:</strong> ${escapeEmailHtml(previousCarName)}</p>` : ""}
+      <p style="margin: 4px 0; color: #ffcc00; font-weight: 800; font-size: 14px;"><strong>Vehicle:</strong> ${safeCar}</p>
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Pick-up:</strong> ${escapeEmailHtml(scheduleStart)}</p>
+      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Return:</strong> ${escapeEmailHtml(scheduleEnd)}</p>
+      ${fulfillmentType ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Fulfillment:</strong> ${escapeEmailHtml(fulfillmentType)}</p>` : ""}
+      ${formattedTotal !== null ? `<p style="margin: 6px 0 0 0; color: #ffffff; font-size: 14px;"><strong>Updated Total:</strong> ₱${formattedTotal}</p>` : ""}
+      ${changeSummary ? `<p style="margin: 8px 0 0 0; color: #cccccc; font-size: 12px;"><strong>Summary:</strong> ${escapeEmailHtml(changeSummary)}</p>` : ""}
+    </div>
+    <p style="color: #cccccc; font-size: 13px;">
+      If you have any questions about these changes, please contact us at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
+    </p>
+    ${emailButton({ href: dashboardUrl, label: "Review Updated Booking" })}
+  `;
+  return {
+    subject: `InstaCar — Booking #BK-${bookingId} Schedule / Vehicle Updated`,
+    html: emailWrapper({
+      heading: "Booking Updated",
+      subheading: `Reference #BK-${bookingId} • Revised Details`,
+      content,
+    }),
+    text: `Hello ${name || "Valued Customer"}, your booking #BK-${bookingId} has been updated. Vehicle: ${carName}. Schedule: ${scheduleStart} to ${scheduleEnd}.${formattedTotal !== null ? ` Updated Total: PHP ${formattedTotal}.` : ""} Contact ${SUPPORT_NUMBERS} for questions.`,
   };
 }

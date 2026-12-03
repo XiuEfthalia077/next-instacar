@@ -249,27 +249,45 @@ export function FeaturedCarsCarousel({
                     <h3 className="font-extrabold text-base text-foreground group-hover:text-amber-600 dark:group-hover:text-[#ffcc00] transition-colors truncate">
                       {carName}
                     </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
+                    <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span>{car.type || "Sedan"}</span> &bull;
+                      <span>{car.capacity || 5} Seats</span> &bull;
                       <span>{car.transmission || "Automatic"}</span> &bull;
-                      <span>{car.capacity || 5} Seats</span>
+                      <span>{car.fuel_type || "Gasoline"}</span>
+                    </p>
+                    <p className="text-[10px] font-medium text-muted-foreground mt-1 truncate">
+                      Aircon &bull; Bluetooth &bull; Unlimited Miles
                     </p>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-muted-foreground block">
-                        Rate
-                      </span>
-                      <span className="text-sm font-black text-foreground">
-                        <Money value={car.price_24_hours ?? 0} />
-                        <span className="text-[10px] font-normal text-muted-foreground"> / 24h</span>
-                      </span>
+                  <div className="mt-3 pt-2.5 border-t border-border/60 space-y-2">
+                    <div className="grid grid-cols-3 gap-1 text-center text-[10px]">
+                      <div className="rounded-lg bg-muted/50 px-1 py-1">
+                        <span className="block font-bold text-muted-foreground uppercase">10H</span>
+                        <span className="font-black text-foreground">
+                          <Money value={car.price_10_hours ?? 0} />
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-muted/50 px-1 py-1">
+                        <span className="block font-bold text-muted-foreground uppercase">12H</span>
+                        <span className="font-black text-foreground">
+                          <Money value={car.price_12_hours ?? 0} />
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-[#ffcc00]/15 px-1 py-1">
+                        <span className="block font-bold text-amber-700 dark:text-[#ffcc00] uppercase">24H</span>
+                        <span className="font-black text-amber-700 dark:text-[#ffcc00]">
+                          <Money value={car.price_24_hours ?? 0} />
+                        </span>
+                      </div>
                     </div>
 
-                    <span className="text-xs font-bold text-[#b38a00] dark:text-[#ffcc00] group-hover:translate-x-1 transition-transform flex items-center gap-1">
-                      <span>Details</span>
-                      <span>&rarr;</span>
-                    </span>
+                    <div className="flex items-center justify-end">
+                      <span className="text-xs font-bold text-[#b38a00] dark:text-[#ffcc00] group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                        <span>Details &amp; Photos</span>
+                        <span>&rarr;</span>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -343,7 +361,7 @@ export function FeaturedCarsCarousel({
                       {selectedCar.brand} {selectedCar.model}
                     </DialogTitle>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Available for pickup at Pavia Hub or Doorstep Delivery across Iloilo.
+                      Pickup at Pavia Hub or Doorstep Delivery across Iloilo.
                     </p>
                   </div>
 
@@ -412,7 +430,7 @@ export function FeaturedCarsCarousel({
               </div>
 
               {/* 2. Full Vehicle Specifications Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 <div className="rounded-xl border border-border/80 bg-muted/30 p-2.5">
                   <span className="text-[10px] uppercase font-bold text-muted-foreground block">
                     Transmission
@@ -426,7 +444,15 @@ export function FeaturedCarsCarousel({
                     Seating Capacity
                   </span>
                   <span className="text-xs sm:text-sm font-bold text-foreground">
-                    {selectedCar.capacity || 5} Passengers
+                    {selectedCar.capacity || 5} Seats
+                  </span>
+                </div>
+                <div className="rounded-xl border border-border/80 bg-muted/30 p-2.5">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                    Fuel Type
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-foreground">
+                    {selectedCar.fuel_type || "Gasoline"}
                   </span>
                 </div>
                 <div className="rounded-xl border border-border/80 bg-muted/30 p-2.5">

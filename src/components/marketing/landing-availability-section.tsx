@@ -1,45 +1,41 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  CalendarDays,
   CalendarRange,
   CarFront,
   CheckCircle2,
-  Clock,
   Filter,
-  Fuel,
-  Gauge,
-  Lock,
   MapPin,
-  Search,
+  RotateCcw,
   Sparkles,
-  Users,
-  X,
-  Zap,
 } from "lucide-react";
-import { AvailabilityCalendar, type BlockedRange } from "@/components/common/availability-calendar";
+import { AvailabilityCalendar } from "@/components/common/availability-calendar";
 import { CarImage } from "@/components/marketing/car-image";
 import { Money } from "@/components/common/money";
-import { StatusBadge } from "@/components/common/status-badge";
 import { RentCarFlowDialog } from "@/components/customer/rent-car-flow-dialog";
+import {
+  type BlockedTimeRange,
+  NoVehiclesAvailableState,
+  SearchResultsBanner,
+  deriveVehicleTypeOptions,
+  hasBlockedRangeConflict,
+  matchesVehicleType,
+} from "@/components/mobile/mobile-search-sheet";
 import { carImageUrl } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import type { CachedBranch, CarWithOwner } from "@/lib/data/cars";
+import type { CarWithOwner } from "@/lib/data/cars";
 
 interface LandingAvailabilitySectionProps {
   cars: CarWithOwner[];
-  branches: CachedBranch[];
-  blockedRangesByCar: Record<number, BlockedRange[]>;
+  blockedRangesByCar: Record<number, BlockedTimeRange[]>;
   initialCarId?: number;
   isLoggedIn?: boolean;
 }
 
 export function LandingAvailabilitySection({
   cars,
-  branches,
   blockedRangesByCar,
   initialCarId,
   isLoggedIn = false,
@@ -47,40 +43,34 @@ export function LandingAvailabilitySection({
   const searchParams = useSearchParams();
 
   // URL Search Parameters
-  const paramLocation = searchParams?.get("location");
-  const paramStart = searchParams?.get("start");
-  const paramEnd = searchParams?.get("end");
-  const paramFulfillment = searchParams?.get("fulfillment");
+  const paramType = searchParams?.get("type");
+  const paramStart = searchParams?.get("pickup_date") || searchParams?.get("start");
+  const paramEnd = searchParams?.get("return_date") || searchParams?.get("end");
+  const paramPickupTime = searchParams?.get("pickup_time") || "";
+  const paramReturnTime = searchParams?.get("return_time") || "";
 
   // Filters State
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [selectedBranch, setSelectedBranch] = React.useState<string>(() => {
-    if (paramLocation && branches.some((b) => String(b.id) === paramLocation)) {
-      return paramLocation;
-    }
-    return "all";
-  });
-  const [selectedCategory, setSelectedCategory] = React.useState<string>("All");
+  const [selectedCategory, setSelectedCategory] = React.useState<string>(paramType || "All");
 
-  // Selected date range from search or user calendar clicks
-  const [selectedStart, setSelectedStart] = React.useState<string | undefined>(paramStart || undefined);
+  // Selected date/time range from search or user calendar clicks
+  const [selectedStart, setSelectedStart] = React.useState<string | undefined>(
+    paramStart || undefined,
+  );
   const [selectedEnd, setSelectedEnd] = React.useState<string | undefined>(paramEnd || undefined);
+  const [selectedPickupTime, setSelectedPickupTime] = React.useState<string>(paramPickupTime);
+  const [selectedReturnTime, setSelectedReturnTime] = React.useState<string>(paramReturnTime);
 
   // Booking Flow Dialog state
   const [bookingDialogOpen, setBookingDialogOpen] = React.useState(false);
 
   // Sync state if URL search parameters update
   React.useEffect(() => {
-    if (paramLocation && branches.some((b) => String(b.id) === paramLocation)) {
-      setSelectedBranch(paramLocation);
-    }
-    if (paramStart) {
-      setSelectedStart(paramStart);
-    }
-    if (paramEnd) {
-      setSelectedEnd(paramEnd);
-    }
-  }, [paramLocation, paramStart, paramEnd, branches]);
+    setSelectedCategory(paramType || "All");
+    setSelectedStart(paramStart || undefined);
+    setSelectedEnd(paramEnd || undefined);
+    setSelectedPickupTime(paramPickupTime);
+    setSelectedReturnTime(paramReturnTime);
+  }, [paramType, paramStart, paramEnd, paramPickupTime, paramReturnTime]);
 
   // Selected car for interactive calendar inspection
   const [selectedCarId, setSelectedCarId] = React.useState<number>(() => {
@@ -90,46 +80,42 @@ export function LandingAvailabilitySection({
     return cars[0]?.id || 0;
   });
 
-  // Extract unique categories
-  const categories = React.useMemo(() => {
-    const set = new Set<string>();
-    cars.forEach((c) => {
-      if (c.type) set.add(c.type);
-    });
-    return ["All", ...Array.from(set).sort()];
-  }, [cars]);
+  // Category options with seating capacities derived from fleet
+  const categoryOptions = React.useMemo(() => deriveVehicleTypeOptions(cars), [cars]);
 
-  // Filter cars based on brand, branch, category, and date availability
+  const hasSearchedDates = Boolean(selectedStart && selectedEnd);
+
+  // Filter cars based on category and date/time availability
   const filteredCars = React.useMemo(() => {
     return cars.filter((car) => {
-      if (selectedCategory !== "All" && car.type?.toLowerCase() !== selectedCategory.toLowerCase()) {
+      if (!matchesVehicleType(car, selectedCategory)) {
         return false;
       }
-      if (selectedBranch !== "all" && String(car.branch_id) !== selectedBranch) {
-        return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const fullName = `${car.brand} ${car.model}`.toLowerCase();
-        const type = (car.type || "").toLowerCase();
-        const branchName = (car.branches?.name || "").toLowerCase();
-        if (!fullName.includes(q) && !type.includes(q) && !branchName.includes(q)) {
-          return false;
-        }
-      }
-      // If user searched for dates, check if car has conflicting bookings
       if (selectedStart && selectedEnd) {
         const ranges = blockedRangesByCar[car.id] || [];
-        const isConflict = ranges.some(
-          (r) => selectedStart <= r.end && selectedEnd >= r.start
-        );
-        if (isConflict) {
+        if (
+          hasBlockedRangeConflict(
+            ranges,
+            selectedStart,
+            selectedPickupTime || "00:00:00",
+            selectedEnd,
+            selectedReturnTime || "23:59:59",
+          )
+        ) {
           return false;
         }
       }
       return true;
     });
-  }, [cars, selectedCategory, selectedBranch, searchQuery, selectedStart, selectedEnd, blockedRangesByCar]);
+  }, [
+    cars,
+    selectedCategory,
+    selectedStart,
+    selectedEnd,
+    selectedPickupTime,
+    selectedReturnTime,
+    blockedRangesByCar,
+  ]);
 
   // Ensure an active selected car exists in the filtered set if possible
   React.useEffect(() => {
@@ -139,12 +125,30 @@ export function LandingAvailabilitySection({
   }, [filteredCars, selectedCarId]);
 
   const activeCar = React.useMemo(() => {
-    return cars.find((c) => c.id === selectedCarId) || filteredCars[0] || cars[0] || null;
-  }, [cars, filteredCars, selectedCarId]);
+    return filteredCars.find((c) => c.id === selectedCarId) || filteredCars[0] || null;
+  }, [filteredCars, selectedCarId]);
 
   const activeBlockedRanges = React.useMemo(() => {
     return activeCar ? blockedRangesByCar[activeCar.id] || [] : [];
   }, [activeCar, blockedRangesByCar]);
+
+  const handleResetFilters = () => {
+    setSelectedCategory("All");
+    setSelectedStart(undefined);
+    setSelectedEnd(undefined);
+    setSelectedPickupTime("");
+    setSelectedReturnTime("");
+  };
+
+  const handleModifySearch = () => {
+    handleResetFilters();
+    const searchEl = document.getElementById("book-now-search");
+    if (searchEl) {
+      searchEl.scrollIntoView({ behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
   return (
     <section
@@ -158,117 +162,75 @@ export function LandingAvailabilitySection({
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ffcc00]/50 bg-[#ffcc00]/10 px-3.5 py-1 text-xs font-black uppercase tracking-wider text-amber-700 dark:text-[#ffcc00] mb-2 shadow-xs">
               <CalendarRange className="size-3.5" />
-              <span>Real-Time Fleet Availability</span>
+              <span>Explore Our Fleet</span>
             </div>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-foreground">
               Inspect Schedule &amp; <span className="text-amber-600 dark:text-[#ffcc00]">Book Instantly</span>
             </h2>
             <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-xl">
-              Select any vehicle on the left to inspect its live booking schedule, open dates, and pricing tiers on the calendar.
+              Select any vehicle to inspect its pricing tiers and live calendar, or search specific dates and times above to check availability.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground font-semibold">
-              Showing <strong className="text-foreground">{filteredCars.length}</strong> available vehicles
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground font-semibold">
+              <strong className="text-foreground">{cars.length}</strong>{" "}
+              {cars.length === 1 ? "Vehicle" : "Vehicles"} Available
             </span>
           </div>
         </div>
 
-        {/* ── 1. Horizontal Filter Row (Task 1.4) ── */}
-        <div className="mb-6 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-sm space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            {/* Search Brand / Model */}
-            <div className="sm:col-span-6 lg:col-span-5 relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search brand, model (e.g. Fortuner, Vios)..."
-                className="h-10 w-full rounded-xl border border-border bg-background pl-9 pr-8 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:border-[#ffcc00] focus:outline-hidden"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1 cursor-pointer"
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </div>
+        {/* Search Results Banner (Section 7 exact copy) */}
+        {hasSearchedDates && filteredCars.length > 0 && (
+          <SearchResultsBanner count={filteredCars.length} className="mb-6" />
+        )}
 
-            {/* Branch Dropdown */}
-            <div className="sm:col-span-6 lg:col-span-4">
-              <select
-                value={selectedBranch}
-                onChange={(e) => setSelectedBranch(e.target.value)}
-                className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground focus:border-[#ffcc00] focus:outline-hidden cursor-pointer"
-              >
-                <option value="all">All Pickup Branches</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={String(b.id)}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Quick Reset */}
-            <div className="sm:col-span-12 lg:col-span-3 flex justify-end">
-              {(searchQuery || selectedBranch !== "all" || selectedCategory !== "All" || selectedStart || selectedEnd) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSelectedBranch("all");
-                    setSelectedCategory("All");
-                    setSelectedStart(undefined);
-                    setSelectedEnd(undefined);
-                  }}
-                  className="text-xs font-bold text-amber-600 dark:text-[#ffcc00] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Reset All Filters</span>
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Category Pills (All, Hatchback, SUV, Sedan, Van, etc.) */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/50">
+        {/* ── 1. Category Quick-Filter Row ── */}
+        <div className="mb-6 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+          {/* Category Pills with seating capacity */}
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground mr-1 flex items-center gap-1">
               <Filter className="size-3" />
               Category:
             </span>
-            {categories.map((cat) => (
+            {categoryOptions.map((cat) => (
               <button
-                key={cat}
+                key={cat.value}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => setSelectedCategory(cat.value)}
                 className={cn(
                   "rounded-lg px-3 py-1 text-xs font-bold transition-all cursor-pointer",
-                  selectedCategory === cat
+                  selectedCategory.toLowerCase() === cat.value.toLowerCase()
                     ? "bg-[#ffcc00] text-black shadow-xs font-black"
-                    : "bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground border border-border/60"
+                    : "bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground border border-border/60",
                 )}
               >
-                {cat}
+                {cat.label} • {cat.seatsLabel}
               </button>
             ))}
           </div>
+
+          {(selectedCategory !== "All" || selectedStart || selectedEnd) && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-xs font-bold text-amber-600 dark:text-[#ffcc00] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <RotateCcw className="size-3.5" />
+              <span>Reset Filters</span>
+            </button>
+          )}
         </div>
 
-        {/* ── 2. Two-Column Layout (Task 1.4) ── */}
+        {/* ── 2. Two-Column Layout ── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* LEFT COLUMN: Significantly larger vehicle cards on desktop/laptops, compact on mobile */}
+          {/* LEFT COLUMN: Vehicle Cards */}
           <div className="lg:col-span-5 xl:col-span-6">
             <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-border/70 mb-3">
                 <span className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
                   <CarFront className="size-4 text-[#ffcc00]" />
-                  {selectedStart && selectedEnd ? "Available Vehicles" : "Our Fleet"}
+                  {hasSearchedDates ? "Available Vehicles" : "Our Fleet"}
                 </span>
                 <span className="text-[11px] text-muted-foreground font-semibold">
                   Showing {filteredCars.length} unit{filteredCars.length === 1 ? "" : "s"}
@@ -276,14 +238,7 @@ export function LandingAvailabilitySection({
               </div>
 
               {filteredCars.length === 0 ? (
-                <div className="py-12 px-4 text-center space-y-2">
-                  <p className="text-xs sm:text-sm font-bold text-foreground">
-                    Sorry, no vehicles are available for your selected dates.
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Please try adjusting your rental dates or contact us for assistance (0991 590 7335 / 0917 554 0394).
-                  </p>
-                </div>
+                <NoVehiclesAvailableState onModifySearch={handleModifySearch} />
               ) : (
                 <div className="max-h-[640px] overflow-y-auto space-y-3.5 pr-1.5 scrollbar-thin">
                   {filteredCars.map((car) => {
@@ -300,7 +255,7 @@ export function LandingAvailabilitySection({
                           "group relative flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer",
                           isSelected
                             ? "border-[#ffcc00] bg-[#ffcc00]/10 shadow-md ring-1 ring-[#ffcc00]"
-                            : "border-border/80 bg-muted/20 hover:border-[#ffcc00]/50 hover:bg-muted/40"
+                            : "border-border/80 bg-muted/20 hover:border-[#ffcc00]/50 hover:bg-muted/40",
                         )}
                         role="button"
                         tabIndex={0}
@@ -341,6 +296,21 @@ export function LandingAvailabilitySection({
                             </span>
                           </div>
 
+                          {/* Other Vehicle Features */}
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] text-muted-foreground">
+                            {car.color && (
+                              <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
+                                Color: {car.color}
+                              </span>
+                            )}
+                            <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
+                              Aircon
+                            </span>
+                            <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
+                              Unlimited Miles
+                            </span>
+                          </div>
+
                           <p className="text-[11px] text-muted-foreground mt-1.5 truncate flex items-center gap-1">
                             <MapPin className="size-3 text-muted-foreground shrink-0" />
                             <span>{car.branches?.name || "Main Branch"}</span>
@@ -349,23 +319,45 @@ export function LandingAvailabilitySection({
                           {/* 10H / 12H / 24H Transparent Rates */}
                           <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-border/40 pt-2 text-center">
                             <div className="rounded-lg bg-muted/50 px-1.5 py-1">
-                              <span className="block text-[9px] font-bold uppercase text-muted-foreground">10H</span>
+                              <span className="block text-[9px] font-bold uppercase text-muted-foreground">
+                                10H
+                              </span>
                               <span className="text-[11px] font-black text-foreground">
                                 <Money value={car.price_10_hours ?? 0} />
                               </span>
                             </div>
                             <div className="rounded-lg bg-muted/50 px-1.5 py-1">
-                              <span className="block text-[9px] font-bold uppercase text-muted-foreground">12H</span>
+                              <span className="block text-[9px] font-bold uppercase text-muted-foreground">
+                                12H
+                              </span>
                               <span className="text-[11px] font-black text-foreground">
                                 <Money value={car.price_12_hours ?? 0} />
                               </span>
                             </div>
                             <div className="rounded-lg bg-[#ffcc00]/15 border border-[#ffcc00]/30 px-1.5 py-1">
-                              <span className="block text-[9px] font-bold uppercase text-amber-800 dark:text-[#ffcc00]">24H</span>
+                              <span className="block text-[9px] font-bold uppercase text-amber-800 dark:text-[#ffcc00]">
+                                24H
+                              </span>
                               <span className="text-[11px] font-black text-amber-800 dark:text-[#ffcc00]">
                                 <Money value={car.price_24_hours ?? 0} />
                               </span>
                             </div>
+                          </div>
+
+                          {/* Direct 1-Tap Select Vehicle / Reserve Now CTA */}
+                          <div className="mt-2.5 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedCarId(car.id);
+                                setBookingDialogOpen(true);
+                              }}
+                              className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#ffcc00] px-3 py-2 text-xs font-black text-black shadow-sm transition-all hover:bg-[#ffd633] active:scale-[0.98] cursor-pointer"
+                            >
+                              <CheckCircle2 className="size-3.5 stroke-[2.5]" />
+                              <span>{hasSearchedDates ? "Select Vehicle" : "Reserve Now"}</span>
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -376,7 +368,7 @@ export function LandingAvailabilitySection({
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Modernized Dark-Theme Calendar with Yellow Selected, Green Available, Red Booked */}
+          {/* RIGHT COLUMN: Calendar & Instant Booking */}
           <div className="lg:col-span-7 xl:col-span-6">
             {activeCar ? (
               <div className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-sm space-y-4">
@@ -385,7 +377,9 @@ export function LandingAvailabilitySection({
                   <div className="flex items-center gap-3">
                     <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-border bg-muted">
                       <CarImage
-                        src={carImageUrl(activeCar.image_path?.split(",")[0].trim() || "default.png")}
+                        src={carImageUrl(
+                          activeCar.image_path?.split(",")[0].trim() || "default.png",
+                        )}
                         alt={`${activeCar.brand} ${activeCar.model}`}
                         className="size-full object-cover"
                       />
@@ -412,7 +406,6 @@ export function LandingAvailabilitySection({
                       </span>
                     </div>
 
-                    {/* Instant Booking Trigger Dialog */}
                     <button
                       type="button"
                       onClick={() => setBookingDialogOpen(true)}
@@ -467,6 +460,8 @@ export function LandingAvailabilitySection({
                   isLoggedIn={isLoggedIn}
                   initialStartDate={selectedStart}
                   initialEndDate={selectedEnd}
+                  initialPickupTime={selectedPickupTime || undefined}
+                  initialReturnTime={selectedReturnTime || undefined}
                 />
               </div>
             ) : (

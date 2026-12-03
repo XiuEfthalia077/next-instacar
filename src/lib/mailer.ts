@@ -46,9 +46,9 @@ function getTransporter() {
 
 /**
  * Global toggle to disable all email dispatches (useful during heavy data input & testing).
- * Set to false when ready to re-enable live email delivery.
+ * Controlled via DISABLE_EMAIL="true" in environment variables.
  */
-export const EMAILS_DISABLED = true;
+export const EMAILS_DISABLED = process.env.DISABLE_EMAIL === "true";
 
 /** Sends an HTML mail. Returns `{ ok: false }` when SMTP fails. */
 export async function sendMail(options: {

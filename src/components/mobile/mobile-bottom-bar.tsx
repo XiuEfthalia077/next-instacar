@@ -101,7 +101,7 @@ export function MobileBottomBar() {
 
       const { data: profile } = await supabase
         .from("users")
-        .select("id, name, email, role")
+        .select("id, name, email, role, account_status, id_verified")
         .eq("auth_id", user.id)
         .maybeSingle();
 
@@ -113,6 +113,8 @@ export function MobileBottomBar() {
           name: profile.name,
           email: profile.email,
           role: profile.role,
+          accountStatus: profile.account_status ?? null,
+          idVerified: Boolean(profile.id_verified),
         });
       } else {
         setSessionUser({
@@ -120,6 +122,8 @@ export function MobileBottomBar() {
           name: user.user_metadata?.name || null,
           email: user.email || null,
           role: (user.user_metadata?.role as string) || "user",
+          accountStatus: null,
+          idVerified: false,
         });
       }
     };
@@ -228,7 +232,7 @@ export function MobileBottomBar() {
     <>
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-[#333] bg-black/95 px-1.5 py-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-md shadow-[0_-8px_24px_rgba(0,0,0,0.45)] transition-all md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-border bg-black/95 px-1.5 py-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-md shadow-[0_-8px_24px_rgba(0,0,0,0.45)] transition-all md:hidden"
       >
         {isAdminOrOperator ? (
           /* =========================================================================

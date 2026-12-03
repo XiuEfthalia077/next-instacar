@@ -4,17 +4,20 @@ import { useId, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
-  ExternalLink,
+  Clock,
   Eye,
   EyeOff,
   FileText,
+  History,
   Pencil,
   ShieldCheck,
   Trash,
   UserPlus,
+  XCircle,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { FileViewModal } from "@/components/common/file-view-modal";
 import { LoadingButton } from "@/components/common/loading-button";
 import {
   Dialog,
@@ -37,9 +40,16 @@ import {
 } from "@/components/ui/select";
 import {
   deleteUserAction,
+  reviewUserDocumentAction,
   saveUserAction,
   toggleUserVerificationAction,
 } from "@/lib/actions/users";
+import type {
+  AccountVerificationStatus,
+  DocumentReviewStatus,
+  UserDocumentRevision,
+  UserDocumentType,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /**
@@ -435,10 +445,59 @@ export type CustomerDocProfile = {
   email: string;
   phone: string | null;
   id_verified?: boolean | null;
+  account_status?: AccountVerificationStatus | null;
+  account_verification_remarks?: string | null;
   primary_id_url?: string | null;
   secondary_id_url?: string | null;
   proof_of_billing_url?: string | null;
+  revisions?: UserDocumentRevision[];
+  signedUrls?: Record<string, string>;
 };
+
+function formatDocDate(iso: string | null | undefined): string {
+  if (!iso) return "On file";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function DocStatusBadge({ status }: { status: DocumentReviewStatus | "MISSING" }) {
+  if (status === "APPROVED") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+        <CheckCircle2 className="size-3" />
+        Approved
+      </span>
+    );
+  }
+  if (status === "REJECTED") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-rose-700 dark:text-rose-300">
+        <XCircle className="size-3" />
+        Rejected / For Replacement
+      </span>
+    );
+  }
+  if (status === "PENDING_REVIEW") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-300">
+        <Clock className="size-3" />
+        Pending Review
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+      Not Uploaded
+    </span>
+  );
+}
 
 export function ViewCustomerDocumentsDialog({
   customer,
@@ -448,188 +507,414 @@ export function ViewCustomerDocumentsDialog({
   returnTo?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const isVerified = Boolean(customer.id_verified);
-  const hasPrimary = Boolean(customer.primary_id_url);
-  const hasSecondary = Boolean(customer.secondary_id_url);
-  const hasBilling = Boolean(customer.proof_of_billing_url);
+  const [previewDoc, setPreviewDoc] = useState<{
+    title: string;
+    url: string;
+    fileName?: string;
+  } | null>(null);
+
+  const isVerified =
+    customer.account_status === "APPROVED" || Boolean(customer.id_verified);
+  const isRejectedAccount = customer.account_status === "REJECTED";
+  const hasAnyDoc = Boolean(
+    customer.primary_id_url ||
+      customer.secondary_id_url ||
+      customer.proof_of_billing_url,
+  );
+  const revisions = customer.revisions ?? [];
+  const signedUrls = customer.signedUrls ?? {};
+
+  const docSlots: Array<{
+    type: UserDocumentType;
+    label: string;
+    legacyUrl?: string | null;
+  }> = [
+    {
+      type: "primary_id",
+      label: "Valid ID 1 (Primary ID / Driver's License)",
+      legacyUrl: customer.primary_id_url,
+    },
+    {
+      type: "secondary_id",
+      label: "Valid ID 2 (Secondary Government ID)",
+      legacyUrl: customer.secondary_id_url,
+    },
+    {
+      type: "proof_of_billing",
+      label: "Proof of Billing",
+      legacyUrl: customer.proof_of_billing_url,
+    },
+  ];
+
+  const slotStates = docSlots.map((slot) => {
+    const docRevs = revisions
+      .filter((r) => r.doc_type === slot.type)
+      .sort((a, b) => b.version - a.version);
+    const current = docRevs.find((r) => r.is_current) ?? null;
+    const history = current ? docRevs.filter((r) => r.id !== current.id) : docRevs;
+    const effectiveStatus: DocumentReviewStatus | "MISSING" = current
+      ? current.status
+      : slot.legacyUrl
+        ? isVerified
+          ? "APPROVED"
+          : "PENDING_REVIEW"
+        : "MISSING";
+    const filePath = current?.file_path || slot.legacyUrl || null;
+    const viewUrl = filePath ? signedUrls[filePath] ?? null : null;
+    const fileName =
+      current?.file_name || (slot.legacyUrl ? slot.legacyUrl.split("/").pop() : null);
+
+    return {
+      ...slot,
+      current,
+      history,
+      effectiveStatus,
+      filePath,
+      viewUrl,
+      fileName,
+    };
+  });
+
+  const allThreeApproved = slotStates.every(
+    (s) => Boolean(s.filePath) && s.effectiveStatus === "APPROVED",
+  );
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className={cn(
-            "h-8 gap-1.5 rounded-lg text-xs font-bold transition",
-            isVerified
-              ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
-              : hasPrimary
-                ? "border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-                : "border-border text-muted-foreground",
-          )}
-        >
-          <ShieldCheck className="size-3.5" />
-          <span>{isVerified ? "Verified" : hasPrimary ? "Review ID" : "Documents"}</span>
-        </Button>
-      </DialogTrigger>
-
-      <DialogContent className="rounded-2xl p-6 sm:p-7 sm:max-w-xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader className="border-b border-border/70 pb-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <DialogTitle className="text-base sm:text-lg font-bold">
-                Customer Documents &amp; Verification
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground">
-                {customer.name} ({customer.email})
-              </DialogDescription>
-            </div>
-            <span
-              className={cn(
-                "rounded-md px-2.5 py-1 text-[11px] font-black uppercase tracking-wider",
-                isVerified
-                  ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
-                  : hasPrimary
-                    ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
-                    : "bg-muted text-muted-foreground",
-              )}
-            >
-              {isVerified ? "Verified Driver" : hasPrimary ? "Pending Review" : "No ID On File"}
+    <>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={cn(
+              "h-8 gap-1.5 rounded-lg text-xs font-bold transition",
+              isVerified
+                ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
+                : isRejectedAccount
+                  ? "border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+                  : hasAnyDoc
+                    ? "border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                    : "border-border text-muted-foreground",
+            )}
+          >
+            <ShieldCheck className="size-3.5" />
+            <span>
+              {isVerified
+                ? "Verified"
+                : isRejectedAccount
+                  ? "Action Needed"
+                  : hasAnyDoc
+                    ? "Review Docs"
+                    : "Documents"}
             </span>
-          </div>
-        </DialogHeader>
+          </Button>
+        </DialogTrigger>
 
-        <div className="space-y-4 py-3">
-          {/* 1. PRIMARY ID */}
-          <div className="rounded-xl border border-border bg-card p-3.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                <FileText className="size-4 text-[#ffcc00]" />
-                <span>Primary ID (Driver&apos;s License)</span>
-              </span>
+        <DialogContent className="rounded-2xl p-6 sm:p-7 sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="border-b border-border/70 pb-3 pr-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <DialogTitle className="text-base sm:text-lg font-bold">
+                  Customer Documents &amp; Verification
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  {customer.name} ({customer.email})
+                </DialogDescription>
+              </div>
               <span
                 className={cn(
-                  "text-[10px] font-bold uppercase",
-                  hasPrimary ? "text-emerald-500" : "text-muted-foreground",
+                  "rounded-md px-2.5 py-1 text-[11px] font-black uppercase tracking-wider",
+                  isVerified
+                    ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                    : isRejectedAccount
+                      ? "bg-rose-500/20 text-rose-600 dark:text-rose-400"
+                      : hasAnyDoc
+                        ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                        : "bg-muted text-muted-foreground",
                 )}
               >
-                {hasPrimary ? "Uploaded" : "Missing"}
+                {isVerified
+                  ? "VERIFIED / APPROVED"
+                  : isRejectedAccount
+                    ? "REJECTED"
+                    : hasAnyDoc
+                      ? "PENDING VERIFICATION"
+                      : "No Docs On File"}
               </span>
             </div>
-            {hasPrimary ? (
-              <div className="rounded-lg bg-muted/40 p-2.5 text-xs text-foreground flex items-center justify-between">
-                <span className="truncate max-w-[280px] font-mono text-[11px]">
-                  {customer.primary_id_url?.split("/").pop()}
-                </span>
-                <span className="text-[11px] font-bold text-[#b38a00] dark:text-[#ffcc00]">
-                  Stored in Vault
-                </span>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Customer has not uploaded a Primary ID.</p>
-            )}
-          </div>
+          </DialogHeader>
 
-          {/* 2. SECONDARY ID */}
-          <div className="rounded-xl border border-border bg-card p-3.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                <FileText className="size-4 text-[#ffcc00]" />
-                <span>Secondary ID</span>
-              </span>
-              <span
+          {isRejectedAccount && customer.account_verification_remarks ? (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs">
+              <p className="font-black uppercase tracking-wider text-rose-700 dark:text-rose-300 text-[10px]">
+                Account Verification Remarks
+              </p>
+              <p className="mt-0.5 text-foreground">{customer.account_verification_remarks}</p>
+            </div>
+          ) : null}
+
+          <div className="space-y-4 py-2">
+            {slotStates.map((slot) => (
+              <div
+                key={slot.type}
                 className={cn(
-                  "text-[10px] font-bold uppercase",
-                  hasSecondary ? "text-emerald-500" : "text-muted-foreground",
+                  "rounded-xl border bg-card p-4 space-y-3",
+                  slot.effectiveStatus === "REJECTED"
+                    ? "border-rose-500/50"
+                    : "border-border",
                 )}
               >
-                {hasSecondary ? "Uploaded" : "Optional / None"}
-              </span>
-            </div>
-            {hasSecondary ? (
-              <div className="rounded-lg bg-muted/40 p-2.5 text-xs text-foreground flex items-center justify-between">
-                <span className="truncate max-w-[280px] font-mono text-[11px]">
-                  {customer.secondary_id_url?.split("/").pop()}
-                </span>
-                <span className="text-[11px] font-bold text-[#b38a00] dark:text-[#ffcc00]">
-                  Stored in Vault
-                </span>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">No secondary ID on file.</p>
-            )}
-          </div>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      <FileText className="size-4 text-[#ffcc00] shrink-0" />
+                      <span>{slot.label}</span>
+                    </span>
+                    {slot.fileName ? (
+                      <p className="mt-1 text-[11px] text-muted-foreground truncate">
+                        File: <span className="font-semibold text-foreground">{slot.fileName}</span>
+                        {" • "}
+                        Uploaded: <span className="font-semibold text-foreground">{formatDocDate(slot.current?.uploaded_at)}</span>
+                        {slot.current ? ` (v${slot.current.version})` : ""}
+                      </p>
+                    ) : null}
+                  </div>
+                  <DocStatusBadge status={slot.effectiveStatus} />
+                </div>
 
-          {/* 3. PROOF OF BILLING */}
-          <div className="rounded-xl border border-border bg-card p-3.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                <FileText className="size-4 text-[#ffcc00]" />
-                <span>Proof of Billing</span>
-              </span>
-              <span
-                className={cn(
-                  "text-[10px] font-bold uppercase",
-                  hasBilling ? "text-emerald-500" : "text-muted-foreground",
+                {slot.filePath ? (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
+                      <span className="truncate max-w-[260px] font-mono text-[11px] text-foreground">
+                        {slot.fileName}
+                      </span>
+                      {slot.viewUrl ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewDoc({
+                              title: `${customer.name} — ${slot.label}`,
+                              url: slot.viewUrl!,
+                              fileName: slot.fileName ?? undefined,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#ffcc00] px-3 py-1.5 text-[11px] font-black text-black hover:bg-[#ffd633] transition cursor-pointer"
+                        >
+                          <Eye className="size-3.5" />
+                          View Document
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-muted-foreground">
+                          Preview unavailable
+                        </span>
+                      )}
+                    </div>
+
+                    {slot.current?.admin_remarks ? (
+                      <p className="text-[11px] font-medium text-rose-600 dark:text-rose-300 bg-rose-500/10 rounded-lg px-2.5 py-1.5">
+                        Last Remark: {slot.current.admin_remarks}
+                      </p>
+                    ) : null}
+
+                    {/* Individual Document Review Form */}
+                    <form action={reviewUserDocumentAction} className="space-y-2 rounded-lg border border-border/70 bg-muted/20 p-2.5">
+                      <input type="hidden" name="user_id" value={customer.id} />
+                      <input type="hidden" name="revision_id" value={slot.current?.id ?? 0} />
+                      <input type="hidden" name="doc_type" value={slot.type} />
+                      {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
+
+                      <Input
+                        type="text"
+                        name="admin_remarks"
+                        defaultValue={slot.current?.admin_remarks ?? ""}
+                        placeholder="Remarks / comments (included in email if rejected)..."
+                        className="h-8 rounded-lg text-xs bg-background"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <LoadingButton
+                          type="submit"
+                          name="decision"
+                          value="APPROVED"
+                          size="sm"
+                          className="h-7 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 text-[11px] font-bold"
+                        >
+                          Approve
+                        </LoadingButton>
+                        <LoadingButton
+                          type="submit"
+                          name="decision"
+                          value="PENDING_REVIEW"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 rounded-lg px-2.5 text-[11px] font-bold"
+                        >
+                          Pending Review
+                        </LoadingButton>
+                        <LoadingButton
+                          type="submit"
+                          name="decision"
+                          value="REJECTED"
+                          size="sm"
+                          variant="destructive"
+                          className="h-7 rounded-lg px-2.5 text-[11px] font-bold"
+                        >
+                          Reject / For Replacement
+                        </LoadingButton>
+                      </div>
+                    </form>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Customer has not uploaded this document yet.
+                  </p>
                 )}
-              >
-                {hasBilling ? "Uploaded" : "Optional / None"}
-              </span>
-            </div>
-            {hasBilling ? (
-              <div className="rounded-lg bg-muted/40 p-2.5 text-xs text-foreground flex items-center justify-between">
-                <span className="truncate max-w-[280px] font-mono text-[11px]">
-                  {customer.proof_of_billing_url?.split("/").pop()}
-                </span>
-                <span className="text-[11px] font-bold text-[#b38a00] dark:text-[#ffcc00]">
-                  Stored in Vault
-                </span>
+
+                {/* Revision History */}
+                {slot.history.length > 0 ? (
+                  <details className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs">
+                    <summary className="flex cursor-pointer items-center gap-1.5 font-bold text-muted-foreground hover:text-foreground select-none">
+                      <History className="size-3.5 text-[#b38a00] dark:text-[#ffcc00]" />
+                      Revision History ({slot.history.length} previous submission{slot.history.length > 1 ? "s" : ""})
+                    </summary>
+                    <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2">
+                      {slot.history.map((rev) => {
+                        const revUrl = signedUrls[rev.file_path];
+                        return (
+                          <div
+                            key={rev.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-background px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-foreground truncate text-[11px]">
+                                v{rev.version} — {rev.file_name}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground">
+                                Uploaded: {formatDocDate(rev.uploaded_at)}
+                              </p>
+                              {rev.admin_remarks ? (
+                                <p className="text-[10px] text-rose-600 dark:text-rose-300">
+                                  Remark: {rev.admin_remarks}
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {revUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreviewDoc({
+                                      title: `${customer.name} — ${slot.label} (v${rev.version})`,
+                                      url: revUrl,
+                                      fileName: rev.file_name,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-[10px] font-bold hover:border-[#ffcc00] cursor-pointer"
+                                >
+                                  <Eye className="size-3" />
+                                  View
+                                </button>
+                              ) : null}
+                              <DocStatusBadge status={rev.status} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </details>
+                ) : null}
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">No proof of billing on file.</p>
-            )}
+            ))}
           </div>
-        </div>
 
-        {/* Verification Action Buttons */}
-        <DialogFooter className="flex-row items-center justify-between gap-3 border-t border-border/70 pt-4">
-          <DialogClose asChild>
-            <Button type="button" variant="outline" className="rounded-xl text-xs font-semibold">
-              Close
-            </Button>
-          </DialogClose>
+          {/* Account Approval / Rejection Footer */}
+          <div className="space-y-3 border-t border-border/70 pt-4">
+            {!isVerified && !allThreeApproved ? (
+              <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                <AlertCircle className="size-3.5 shrink-0" />
+                Approve all 3 required documents above before approving the customer account.
+              </p>
+            ) : null}
 
-          <form action={toggleUserVerificationAction} className="flex items-center gap-2">
-            <input type="hidden" name="user_id" value={customer.id} />
-            {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className="rounded-xl text-xs font-semibold">
+                  Close
+                </Button>
+              </DialogClose>
 
-            {isVerified ? (
-              <>
-                <input type="hidden" name="verified" value="false" />
-                <LoadingButton
-                  type="submit"
-                  variant="outline"
-                  className="rounded-xl border-rose-500/40 text-rose-500 hover:bg-rose-500/10 text-xs font-bold"
-                >
-                  Revoke Verification
-                </LoadingButton>
-              </>
-            ) : (
-              <>
-                <input type="hidden" name="verified" value="true" />
-                <LoadingButton
-                  type="submit"
-                  className="rounded-xl bg-emerald-600 text-white hover:bg-emerald-500 text-xs font-black"
-                >
-                  <CheckCircle2 className="size-3.5 mr-1" />
-                  Approve &amp; Verify Driver ID
-                </LoadingButton>
-              </>
-            )}
-          </form>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              <div className="flex flex-wrap items-center gap-2">
+                {!isVerified ? (
+                  <>
+                    <form action={toggleUserVerificationAction} className="flex items-center gap-1.5">
+                      <input type="hidden" name="user_id" value={customer.id} />
+                      <input type="hidden" name="verified" value="false" />
+                      {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
+                      <Input
+                        type="text"
+                        name="remarks"
+                        placeholder="Account rejection remarks (optional)"
+                        className="h-8 w-48 rounded-lg text-xs"
+                      />
+                      <LoadingButton
+                        type="submit"
+                        variant="outline"
+                        className="h-8 rounded-xl border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-bold"
+                      >
+                        Reject Account
+                      </LoadingButton>
+                    </form>
+
+                    <form action={toggleUserVerificationAction}>
+                      <input type="hidden" name="user_id" value={customer.id} />
+                      <input type="hidden" name="verified" value="true" />
+                      {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
+                      <LoadingButton
+                        type="submit"
+                        disabled={!allThreeApproved}
+                        className="h-8 rounded-xl bg-emerald-600 text-white hover:bg-emerald-500 text-xs font-black disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="size-3.5 mr-1" />
+                        Approve Account
+                      </LoadingButton>
+                    </form>
+                  </>
+                ) : (
+                  <form action={toggleUserVerificationAction} className="flex items-center gap-2">
+                    <input type="hidden" name="user_id" value={customer.id} />
+                    <input type="hidden" name="verified" value="false" />
+                    {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
+                    <Input
+                      type="text"
+                      name="remarks"
+                      placeholder="Reason for revoking (optional)"
+                      className="h-8 w-48 rounded-lg text-xs"
+                    />
+                    <LoadingButton
+                      type="submit"
+                      variant="outline"
+                      className="h-8 rounded-xl border-rose-500/40 text-rose-500 hover:bg-rose-500/10 text-xs font-bold"
+                    >
+                      Revoke Verification
+                    </LoadingButton>
+                  </form>
+                )}
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <FileViewModal
+        open={Boolean(previewDoc)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPreviewDoc(null);
+        }}
+        title={previewDoc?.title ?? "Document Preview"}
+        fileUrl={previewDoc?.url ?? null}
+        fileName={previewDoc?.fileName}
+      />
+    </>
   );
 }

@@ -228,13 +228,14 @@ export function FileUploadDropzone({
 
   const fileName = selectedFile ? selectedFile.name : existingUrl ? existingUrl.split("/").pop() : "";
   const hasSelection = multiple ? selectedFiles.length > 0 : Boolean(selectedFile || previewUrl);
+  const helperStartsWithClickOrDrag = /^click or drag/i.test(displayDesc.trim());
 
   return (
     <div className={cn("space-y-1.5", className)}>
       {label ? (
-        <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+        <label className="text-xs font-bold text-foreground flex items-center gap-1">
           <span>{label}</span>
-          {required ? <span className="text-[#ffcc00] font-normal">* Required</span> : null}
+          {required ? <span className="text-rose-500 font-black">*</span> : null}
         </label>
       ) : null}
 
@@ -353,9 +354,14 @@ export function FileUploadDropzone({
                 )}
               </div>
               <div className="min-w-0 text-left">
-                <p className="text-xs font-bold text-foreground truncate max-w-[200px] sm:max-w-xs">
-                  {fileName || "Attached file"}
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-xs font-bold text-foreground truncate max-w-[170px] sm:max-w-[220px]">
+                    {fileName || "Attached file"}
+                  </p>
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                    ✓ Uploaded
+                  </span>
+                </div>
                 <p className="text-[11px] text-muted-foreground">
                   {selectedFile ? `${(selectedFile.size / 1024).toFixed(1)} KB` : "Stored document"}
                 </p>
@@ -390,12 +396,20 @@ export function FileUploadDropzone({
             <div className="size-10 rounded-full bg-[#ffcc00]/10 text-[#ffcc00] flex items-center justify-center mb-2">
               <UploadCloud className="size-5" />
             </div>
-            <p className="text-xs font-bold text-foreground">
-              Click or drag file to upload
-            </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
-              {displayDesc}
-            </p>
+            {helperStartsWithClickOrDrag ? (
+              <p className="text-xs font-bold text-foreground">
+                {displayDesc}
+              </p>
+            ) : (
+              <>
+                <p className="text-xs font-bold text-foreground">
+                  Click or drag file to upload
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {displayDesc}
+                </p>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -84,7 +84,14 @@ export function CustomerBookingsTable({
                     {isDelivery ? "Delivery" : "Pickup"}
                   </span>
                 </div>
-                <StatusBadge status={booking.status} />
+                <StatusBadge
+                  status={booking.status === "Pending" ? "Pending Verification" : booking.status}
+                  className={
+                    booking.status === "Pending"
+                      ? "border-amber-500/40 bg-amber-500/20 text-amber-950 dark:text-amber-300 dark:bg-amber-500/25 font-black"
+                      : undefined
+                  }
+                />
               </div>
 
               <div>
@@ -247,7 +254,14 @@ export function CustomerBookingsTable({
 
                   {/* 6. STATUS */}
                   <td className="px-3.5 py-3.5 text-center align-middle">
-                    <StatusBadge status={booking.status} />
+                    <StatusBadge
+                  status={booking.status === "Pending" ? "Pending Verification" : booking.status}
+                  className={
+                    booking.status === "Pending"
+                      ? "border-amber-500/40 bg-amber-500/20 text-amber-950 dark:text-amber-300 dark:bg-amber-500/25 font-black"
+                      : undefined
+                  }
+                />
                   </td>
 
                   {/* 7. ACTION (Strictly ONE clear action button per row) */}

@@ -1,11 +1,11 @@
 import {
   CalendarCheck,
-  CalendarDays,
   Car,
+  CheckCircle2,
   KeyRound,
+  PhoneCall,
   Search,
   Sparkles,
-  Star,
   TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
@@ -92,7 +92,66 @@ export default async function UserMyBookingsPage({
         }
       />
 
-      <Flash {...flash} />
+      {flash.success?.includes("BOOKING SUBMITTED SUCCESSFULLY!") ? (
+        <div
+          role="status"
+          className="mb-4 rounded-2xl border-2 border-emerald-500/50 bg-card p-5 sm:p-6 shadow-md space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-start gap-3.5">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+              <CheckCircle2 className="size-6" />
+            </div>
+            <div className="space-y-1.5 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-black tracking-tight text-emerald-700 dark:text-emerald-300">
+                  BOOKING SUBMITTED SUCCESSFULLY!
+                </h2>
+                <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  Pending Verification
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
+                Your booking and submitted requirements are currently under review. Please wait for
+                our staff to verify your documents and payment and confirm your booking.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#ffcc00]/60 bg-[#ffcc00]/10 p-3.5 text-xs">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <PhoneCall className="size-4 text-[#b38a00] dark:text-[#ffcc00] shrink-0 mt-0.5 sm:mt-0" />
+              <div>
+                <p className="font-bold text-foreground">
+                  For faster confirmation, please contact us:
+                </p>
+                <p className="text-sm font-black text-[#b38a00] dark:text-[#ffcc00]">
+                  <a href="tel:09915907335" className="hover:underline">
+                    0991 590 7335
+                  </a>
+                  {" / "}
+                  <a href="tel:09175540394" className="hover:underline">
+                    0917 554 0394
+                  </a>
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/user/mybookings"
+              className="inline-flex items-center justify-center rounded-xl bg-[#ffcc00] px-4 py-2 text-xs font-black text-black hover:bg-[#ffd633] transition shrink-0"
+            >
+              View My Trips
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      <Flash
+        success={
+          flash.success?.includes("BOOKING SUBMITTED SUCCESSFULLY!") ? undefined : flash.success
+        }
+        error={flash.error}
+        warning={flash.warning}
+      />
 
       {/* KPI Tiles */}
       <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -146,7 +205,16 @@ export default async function UserMyBookingsPage({
                 </h3>
               </div>
               <div className="flex items-center gap-2">
-                <StatusBadge status={activeTrip.status} />
+                <StatusBadge
+                  status={
+                    activeTrip.status === "Pending" ? "Pending Verification" : activeTrip.status
+                  }
+                  className={
+                    activeTrip.status === "Pending"
+                      ? "border-amber-500/40 bg-amber-500/20 text-amber-950 dark:text-amber-300 dark:bg-amber-500/25 font-black"
+                      : undefined
+                  }
+                />
               </div>
             </div>
 
@@ -187,7 +255,7 @@ export default async function UserMyBookingsPage({
             className={filterControlClass}
           >
             <option value="All">All Statuses</option>
-            <option value="Pending">Pending</option>
+            <option value="Pending">Pending Verification</option>
             <option value="Confirmed">Confirmed</option>
             <option value="Released">Released (Ongoing)</option>
             <option value="Completed">Completed</option>

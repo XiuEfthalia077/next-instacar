@@ -4,12 +4,12 @@ import { connection } from "next/server";
 import { SiteNavbar } from "@/components/marketing/site-navbar";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { PublicAvailabilityView } from "@/components/marketing/public-availability-view";
+import type { BlockedTimeRange } from "@/components/mobile/mobile-search-sheet";
 import { ACTIVE_CAR_STATUSES, OPEN_BOOKING_STATUSES } from "@/lib/data/legacy-status";
-import { listBranches, type CarWithOwner } from "@/lib/data/cars";
+import type { CarWithOwner } from "@/lib/data/cars";
 import { manilaToday } from "@/lib/datetime";
 import { getAdminClient } from "@/lib/supabase-admin";
 import { getSupabase } from "@/lib/auth";
-import type { BlockedRange } from "@/components/common/availability-calendar";
 
 export const metadata: Metadata = {
   title: "Check Car Availability & Fleet Schedule | InstaCar",
@@ -18,6 +18,10 @@ export const metadata: Metadata = {
 };
 
 export const instant = false;
+
+function firstParam(val: string | string[] | undefined): string {
+  return Array.isArray(val) ? val[0] ?? "" : val ?? "";
+}
 
 export default async function PublicAvailabilityPage({
   searchParams,
@@ -28,13 +32,17 @@ export default async function PublicAvailabilityPage({
   const params = await searchParams;
   const initialCarParam = params.car || params.car_id;
   const initialCarId = initialCarParam ? Number(initialCarParam) : undefined;
+  const initialType = firstParam(params.type) || "All";
+  const initialPickupDate = firstParam(params.pickup_date);
+  const initialReturnDate = firstParam(params.return_date);
+  const initialPickupTime = firstParam(params.pickup_time);
+  const initialReturnTime = firstParam(params.return_time);
 
   const todayStr = manilaToday();
   const client = getAdminClient() ?? (await getSupabase());
 
-  // 1. Fetch active fleet and branches
-  const [branches, carsRes, bookingsRes, schedulesRes] = await Promise.all([
-    listBranches(true),
+  // 1. Fetch active fleet, bookings (with boundary times), and car_schedules
+  const [carsRes, bookingsRes, schedulesRes] = await Promise.all([
     client
       .from("cars")
       .select(`
@@ -45,7 +53,7 @@ export default async function PublicAvailabilityPage({
       .order("price_24_hours", { ascending: true }),
     client
       .from("bookings")
-      .select("car_id, start_date, end_date, status")
+      .select("car_id, start_date, end_date, pickup_time, return_time, status")
       .in("status", OPEN_BOOKING_STATUSES)
       .gte("end_date", todayStr),
     client
@@ -59,6 +67,8 @@ export default async function PublicAvailabilityPage({
     car_id: number;
     start_date: string | null;
     end_date: string | null;
+    pickup_time: string | null;
+    return_time: string | null;
     status: string;
   }>;
   const activeSchedules = (schedulesRes.data || []) as Array<{
@@ -68,8 +78,8 @@ export default async function PublicAvailabilityPage({
     reason: string;
   }>;
 
-  // 2. Build blocked date ranges per car
-  const blockedRangesByCar: Record<number, BlockedRange[]> = {};
+  // 2. Build blocked date & time ranges per car
+  const blockedRangesByCar: Record<number, BlockedTimeRange[]> = {};
 
   for (const b of activeBookings) {
     if (!b.start_date || !b.end_date) continue;
@@ -80,6 +90,8 @@ export default async function PublicAvailabilityPage({
       start: b.start_date,
       end: b.end_date,
       reason: "Booked",
+      pickupTime: b.pickup_time,
+      returnTime: b.return_time,
     });
   }
 
@@ -101,9 +113,13 @@ export default async function PublicAvailabilityPage({
       <main className="overflow-x-hidden pb-28 md:pb-16">
         <PublicAvailabilityView
           cars={cars}
-          branches={branches}
           blockedRangesByCar={blockedRangesByCar}
           initialCarId={initialCarId}
+          initialType={initialType}
+          initialPickupDate={initialPickupDate}
+          initialReturnDate={initialReturnDate}
+          initialPickupTime={initialPickupTime}
+          initialReturnTime={initialReturnTime}
         />
       </main>
       <SiteFooter />

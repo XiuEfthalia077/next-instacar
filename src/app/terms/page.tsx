@@ -78,7 +78,7 @@ export default function TermsPage() {
             </p>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>Be at least twenty-one (21) years of age with a valid government-issued driver&apos;s license.</li>
-              <li>Provide two (2) verified identification documents: one (1) primary government ID (e.g., Driver&apos;s License) and one (1) secondary verification document (e.g., Proof of Billing).</li>
+              <li>Provide two (2) Valid IDs (primary and secondary government-issued identification documents) and one (1) Proof of Billing.</li>
               <li>Foreign nationals must present a valid passport and international driving permit or endorsed home country license compliant with Philippine Land Transportation regulations.</li>
               <li>Maintain an active, verified InstaCar account in good standing.</li>
             </ul>

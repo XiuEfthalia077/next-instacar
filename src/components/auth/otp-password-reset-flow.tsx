@@ -110,6 +110,14 @@ export function OtpPasswordResetFlow() {
         setError(res.error);
       }
     } catch (err) {
+      if (
+        err &&
+        typeof err === "object" &&
+        "digest" in err &&
+        String((err as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT")
+      ) {
+        throw err;
+      }
       setError(err instanceof Error ? err.message : "An unexpected error occurred.");
     } finally {
       setIsSubmitting(false);

@@ -479,6 +479,9 @@ test("getBookingAttentionAlert accurately detects overdue releases and returns",
 test("past date bookings are permitted through validation with confirmation gate", () => {
   const today = new Date().toISOString().slice(0, 10);
   const pastDate = "2026-10-01";
+  const futureDateObj = new Date();
+  futureDateObj.setUTCDate(futureDateObj.getUTCDate() + 30);
+  const futureDate = futureDateObj.toISOString().slice(0, 10);
 
   function checkPastBooking(startDate) {
     const isPast = Boolean(startDate && startDate < today);
@@ -494,7 +497,7 @@ test("past date bookings are permitted through validation with confirmation gate
   assert.equal(pastResult.requiresConfirmation, true);
   assert.ok(pastResult.confirmationMessage.includes("date in the past"));
 
-  const futureResult = checkPastBooking("2026-12-01");
+  const futureResult = checkPastBooking(futureDate);
   assert.equal(futureResult.allowed, true);
   assert.equal(futureResult.requiresConfirmation, false);
 });
@@ -688,4 +691,337 @@ test("UX regression: dropzone keyboard access, picker contrast, reduced motion, 
     "utf8",
   );
   assert.ok(carImageSrc.includes("width={width}") && carImageSrc.includes("height={height}"), "CarImage must supply width and height attributes");
+});
+
+// Test 25: PDF Sections 1, 5, 7 — Explore & Two-Step Search Compliance
+test("PDF compliance (Sections 1, 5, 7): Book Now, 2-step search, no default status badges, and exact results/empty copy", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+
+  // 1. Ensure zero legacy "Where to next?", "Filter destination", "PICK-UP LOCATION OR MODEL", or "BOOKED TODAY" in src/
+  const walk = (dir) => {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    let files = [];
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) files = files.concat(walk(full));
+      else if (/\.(ts|tsx|js|jsx)$/.test(entry.name)) files.push(full);
+    }
+    return files;
+  };
+  const srcRoot = path.resolve(new URL("../src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  for (const filePath of walk(srcRoot)) {
+    const content = fs.readFileSync(filePath, "utf8");
+    assert.equal(/where to next/i.test(content), false, `Legacy "Where to next" found in ${filePath}`);
+    assert.equal(/filter destination/i.test(content), false, `Legacy "Filter destination" found in ${filePath}`);
+    assert.equal(/pick-up location or model/i.test(content), false, `Legacy "PICK-UP LOCATION OR MODEL" found in ${filePath}`);
+    assert.equal(/booked today/i.test(content), false, `Legacy "BOOKED TODAY" found in ${filePath}`);
+    assert.equal(/MobileSearchPill/.test(content), false, `Removed MobileSearchPill found in ${filePath}`);
+  }
+
+  // 2. Verify MobileSearchSheet, KayakHeroSearch, UserCarsFilter, PublicAvailabilityView, UserCarsPage
+  const mobileSheet = fs.readFileSync(new URL("../src/components/mobile/mobile-search-sheet.tsx", import.meta.url), "utf8");
+  const kayakHero = fs.readFileSync(new URL("../src/components/marketing/kayak-hero-search.tsx", import.meta.url), "utf8");
+  const userCarsFilter = fs.readFileSync(new URL("../src/components/customer/user-cars-filter.tsx", import.meta.url), "utf8");
+  const publicAvail = fs.readFileSync(new URL("../src/components/marketing/public-availability-view.tsx", import.meta.url), "utf8");
+  const userCarCard = fs.readFileSync(new URL("../src/components/customer/user-car-card.tsx", import.meta.url), "utf8");
+  const userCarsPage = fs.readFileSync(new URL("../src/app/(dash)/user/cars/page.tsx", import.meta.url), "utf8");
+
+  for (const [label, src] of [
+    ["mobile-search-sheet", mobileSheet],
+    ["kayak-hero-search", kayakHero],
+    ["user-cars-filter", userCarsFilter],
+    ["public-availability-view", publicAvail],
+  ]) {
+    assert.ok(
+      src.includes("Search &amp; Book Fleet") || src.includes("Search & Book Fleet"),
+      `${label} must display "Search & Book Fleet"`,
+    );
+    assert.ok(src.includes("Find available vehicles by type, dates, and time."), `${label} must include Section 5 subtitle`);
+    assert.ok(src.includes("STEP 1 – SELECT VEHICLE TYPE"), `${label} must include Step 1 heading`);
+    assert.ok(src.includes("STEP 2 – SELECT RENTAL DATE &amp; TIME") || src.includes("STEP 2 – SELECT RENTAL DATE & TIME"), `${label} must include Step 2 heading`);
+    assert.ok(src.includes("calculateRentalDuration"), `${label} must compute rental duration automatically`);
+  }
+
+  assert.ok(mobileSheet.includes("Available Vehicles for Your Selected Dates"), "Must expose exact Section 7 results heading");
+  assert.ok(mobileSheet.includes("Here are the vehicles available for your selected rental dates."), "Must expose exact Section 7 results subheading");
+  assert.ok(mobileSheet.replace(/\s+/g, " ").includes("Sorry, no vehicles are available for your selected dates. Please try adjusting your rental dates or contact us for assistance."), "Must expose exact Section 7 empty message");
+  assert.ok(mobileSheet.includes("0991 590 7335") && mobileSheet.includes("0917 554 0394"), "Empty state must include InstaCar contact numbers");
+  assert.ok(userCarCard.includes("{hasSearchedDates && ("), "UserCarCard must only show AVAILABLE badge after dates/times are searched");
+  assert.ok(userCarsPage.includes('searchParam(params, "per_page") || "all"'), "UserCarsPage must default to showing all active fleet units");
+});
+
+// Test 26: PDF Sections 2, 3, 4 & Document Management Compliance
+test("PDF compliance (Sections 2, 3, 4): Registration, exact pending message, login while pending, and 5 document functions", async () => {
+  const fs = await import("node:fs");
+
+  const authSrc = fs.readFileSync(new URL("../src/lib/actions/auth.ts", import.meta.url), "utf8");
+  const registerFormSrc = fs.readFileSync(new URL("../src/components/auth/register-form.tsx", import.meta.url), "utf8");
+  const profileActionsSrc = fs.readFileSync(new URL("../src/lib/actions/profile.ts", import.meta.url), "utf8");
+  const docDashSrc = fs.readFileSync(new URL("../src/components/profile/document-management-dashboard.tsx", import.meta.url), "utf8");
+  const usersActionsSrc = fs.readFileSync(new URL("../src/lib/actions/users.ts", import.meta.url), "utf8");
+  const userDialogsSrc = fs.readFileSync(new URL("../src/components/admin/user-dialogs.tsx", import.meta.url), "utf8");
+
+  assert.ok(authSrc.includes("!user.email_confirmed_at"), "signInAction must block unverified email addresses");
+  assert.ok(authSrc.includes("PENDING_VERIFICATION"), "signUpAction must set initial account_status to PENDING_VERIFICATION");
+  assert.ok(registerFormSrc.includes("Your account registration and verification documents have been successfully submitted and are now pending review by InstaCar."), "RegisterForm must render exact Section 3 pending message");
+  assert.ok(registerFormSrc.includes("0991 590 7335 / 0917 554 0394"), "RegisterForm must show exact Section 3 contact numbers");
+
+  assert.ok(profileActionsSrc.includes("verifyEmailChangeOtpAction"), "Profile actions must require OTP verification on email change");
+  assert.ok(profileActionsSrc.includes("deleteUserDocumentAction") && profileActionsSrc.includes("isApprovedDoc"), "Profile actions must support deleting non-approved documents while protecting approved docs");
+  assert.ok(profileActionsSrc.includes("reuploadUserDocumentAction"), "Profile actions must support document replacement");
+
+  assert.ok(docDashSrc.includes("View Document"), "Customer dashboard must allow viewing documents");
+  assert.ok(docDashSrc.includes("Replace / Re-upload"), "Customer dashboard must allow replacing documents");
+  assert.ok(docDashSrc.includes("Delete"), "Customer dashboard must allow deleting non-approved documents");
+  assert.ok(docDashSrc.includes("Upload Date:"), "Customer dashboard must display upload date");
+  assert.ok(docDashSrc.includes("Admin Remarks"), "Customer dashboard must display admin remarks");
+
+  assert.ok(usersActionsSrc.includes("reviewUserDocumentAction") && usersActionsSrc.includes("document_replacement"), "Admin actions must review individual documents and send rejection emails with remarks");
+  assert.ok(usersActionsSrc.includes("All 3 required documents (Valid ID 1, Valid ID 2, Proof of Billing) must be individually marked APPROVED"), "Account approval must require all 3 docs approved");
+  assert.ok(userDialogsSrc.includes("Revision History"), "Admin document dialog must show revision history");
+});
+
+// Test 27: PDF Section 6 — Automatic Rental Rate Calculation & Operator Share Preservation
+test("PDF compliance (Section 6): Automatic rate calculation for <10h, 10h, 11-12h, 13-24h, and >24h extensions", async () => {
+  const { calculatePriceByHours, getRateBreakdown, computeOperatorShare } = await import("../src/lib/pricing.ts");
+
+  const car = {
+    price_10_hours: 1500,
+    price_12_hours: 1700,
+    price_24_hours: 2200,
+    ext_price_1_6: 200, // per-hour extension rate
+    ext_price_7_10: 1500,
+    ext_price_11_12: 1700,
+    ext_price_13_24: 2200,
+  };
+
+  // < 10h allowed & charged 10H rate
+  assert.equal(calculatePriceByHours(4, 1500, 1700, 2200, 200, 1500, 1700, 2200), 1500);
+  assert.equal(getRateBreakdown(4, car).total_price, 1500);
+
+  // 10h = 10H rate
+  assert.equal(calculatePriceByHours(10, 1500, 1700, 2200, 200, 1500, 1700, 2200), 1500);
+
+  // 11-12h = 12H rate
+  assert.equal(calculatePriceByHours(11, 1500, 1700, 2200, 200, 1500, 1700, 2200), 1700);
+  assert.equal(calculatePriceByHours(12, 1500, 1700, 2200, 200, 1500, 1700, 2200), 1700);
+
+  // 13-24h = 24H rate
+  assert.equal(calculatePriceByHours(13, 1500, 1700, 2200, 200, 1500, 1700, 2200), 2200);
+  assert.equal(calculatePriceByHours(24, 1500, 1700, 2200, 200, 1500, 1700, 2200), 2200);
+
+  // > 24h extensions:
+  // 27h = 1 day (2200) + 3h * 200 = 2800
+  assert.equal(calculatePriceByHours(27, 1500, 1700, 2200, 200, 1500, 1700, 2200), 2800);
+  assert.equal(getRateBreakdown(27, car).total_price, 2800);
+  // 30h = 1 day (2200) + 6h * 200 = 3400
+  assert.equal(calculatePriceByHours(30, 1500, 1700, 2200, 200, 1500, 1700, 2200), 3400);
+  // 31h (7h ext, >6 and <=10) = 1 day (2200) + 10H rate (1500) = 3700
+  assert.equal(calculatePriceByHours(31, 1500, 1700, 2200, 200, 1500, 1700, 2200), 3700);
+  // 35h (11h ext, >10 and <=12) = 1 day (2200) + 12H rate (1700) = 3900
+  assert.equal(calculatePriceByHours(35, 1500, 1700, 2200, 200, 1500, 1700, 2200), 3900);
+  // 38h (14h ext, >12) = 1 day (2200) + 24H rate (2200) = 4400
+  assert.equal(calculatePriceByHours(38, 1500, 1700, 2200, 200, 1500, 1700, 2200), 4400);
+
+  // Operator share math preserved
+  assert.equal(computeOperatorShare(24, { operator_10_hours: 1000, operator_12_hours: 1100, operator_24_hours: 1300 }), 1300);
+  assert.equal(computeOperatorShare(48, { operator_10_hours: 1000, operator_12_hours: 1100, operator_24_hours: 1300 }), 2600);
+});
+
+// Test 28: PDF Sections 8, 9, 10, 11, 12 — Online Booking Gate, Agreement, Summary & Post-Booking
+test("PDF compliance (Sections 8-12): Approved account gate, no repeat IDs, exact agreement & confirmation wording", async () => {
+  const fs = await import("node:fs");
+
+  const dialogSrc = fs.readFileSync(new URL("../src/components/customer/rent-car-flow-dialog.tsx", import.meta.url), "utf8");
+  const bookingsActionSrc = fs.readFileSync(new URL("../src/lib/actions/bookings.ts", import.meta.url), "utf8");
+  const myBookingsPageSrc = fs.readFileSync(new URL("../src/app/(dash)/user/mybookings/page.tsx", import.meta.url), "utf8");
+
+  assert.ok(dialogSrc.includes("canProceedWithBooking"), "Dialog must enforce verified/approved account gate");
+  assert.ok(dialogSrc.includes("I Agree / Accept Terms &amp; Conditions"), "Step 1 must require Terms acceptance checkbox");
+  assert.ok(dialogSrc.includes("Within Iloilo City:") && dialogSrc.includes("₱300 – ₱500"), "Dialog must show approved Pick-up & Delivery info");
+  assert.ok(dialogSrc.includes("₱200.00") && dialogSrc.includes("₱500.00"), "Dialog must preserve Car Washing Fee ₱200 and ₱500 downpayment note");
+  assert.equal(dialogSrc.includes('name="primary_id"'), false, "Online booking dialog must NOT ask to re-upload Valid ID 1");
+  assert.equal(dialogSrc.includes('name="secondary_id"'), false, "Online booking dialog must NOT ask to re-upload Valid ID 2");
+  assert.equal(dialogSrc.includes('name="proof_of_billing"'), false, "Online booking dialog must NOT ask to re-upload Proof of Billing");
+  assert.ok(dialogSrc.includes('name="proof_of_payment"'), "Online booking dialog must require Proof of Downpayment");
+  assert.ok(
+    dialogSrc.includes("I confirm that the information and documents I provided are correct. I have read") &&
+      dialogSrc.includes("agree to InstaCar&apos;s Terms &amp; Conditions, rental policies, and"),
+    "Dialog must include exact Section 11 Customer Agreement checkbox wording",
+  );
+
+  assert.ok(bookingsActionSrc.includes("isApprovedAccount"), "createBookingAction must enforce VERIFIED / APPROVED account gate");
+  assert.ok(bookingsActionSrc.includes("BOOKING SUBMITTED SUCCESSFULLY!"), "createBookingAction must return exact Section 12 confirmation message");
+  assert.ok(bookingsActionSrc.includes('status: "Pending"'), "createBookingAction must create booking with initial Pending status");
+  assert.ok(myBookingsPageSrc.includes("Pending Verification"), "Customer bookings must label Pending as Pending Verification");
+});
+
+// Test 29: PDF Section 13 — Mailer & All 11 Automated Email Templates
+test("PDF compliance (Section 13): Mailer env gating and all Section 13 email templates", async () => {
+  const fs = await import("node:fs");
+  const mailerSrc = fs.readFileSync(new URL("../src/lib/mailer.ts", import.meta.url), "utf8");
+  assert.ok(mailerSrc.includes('EMAILS_DISABLED = process.env.DISABLE_EMAIL === "true"'), "EMAILS_DISABLED must respect DISABLE_EMAIL env var");
+
+  const templates = await import("../src/lib/emails/templates.ts");
+  const bookingEmailSrc = fs.readFileSync(new URL("../src/lib/emails/booking.ts", import.meta.url), "utf8");
+  const queueSrc = fs.readFileSync(new URL("../src/lib/queue.ts", import.meta.url), "utf8");
+
+  for (const jobType of [
+    "email_verification",
+    "account_approved",
+    "account_rejected",
+    "document_replacement",
+    "document_reuploaded_customer",
+    "document_reuploaded_admin",
+    "booking_pending_verification",
+    "booking_confirmed",
+    "booking_released",
+    "booking_completed",
+    "booking_cancelled",
+    "booking_updated",
+    "payment_received",
+    "payment_issue",
+    "otp_verification",
+  ]) {
+    assert.ok(queueSrc.includes(`"${jobType}"`), `queue.ts must support ${jobType}`);
+  }
+
+  for (const fn of ["bookingConfirmedEmail", "vehicleReleasedEmail", "tripCompletedEmail", "bookingCancelledEmail"]) {
+    assert.ok(bookingEmailSrc.includes(`export function ${fn}`), `booking.ts must export ${fn}`);
+  }
+  assert.ok(bookingEmailSrc.includes("0991 590 7335 / 0917 554 0394"), "booking.ts must include InstaCar support numbers");
+
+  const rendered = [
+    templates.buildEmailVerificationEmail({ name: "Jane", otp: "123456", isEmailChange: true }),
+    templates.buildAccountApprovedEmail({ name: "Jane" }),
+    templates.buildAccountRejectedEmail({ name: "Jane", remarks: "Blurry ID" }),
+    templates.buildDocumentReplacementEmail({ name: "Jane", documentLabel: "Valid ID 1", remarks: "Expired license" }),
+    templates.buildDocumentReuploadedCustomerEmail({ name: "Jane", documentLabel: "Valid ID 1", version: 2 }),
+    templates.buildDocumentReuploadedAdminEmail({ customerName: "Jane", documentLabel: "Valid ID 1", version: 2 }),
+    templates.buildBookingPendingVerificationEmail({ name: "Jane", bookingId: 42, carName: "Vios", startDate: "2026-12-10", endDate: "2026-12-11", totalAmount: 1700 }),
+    templates.buildBookingConfirmedByStaffEmail({ name: "Jane", bookingId: 42, carName: "Vios", startDate: "2026-12-10", endDate: "2026-12-11", fulfillmentType: "Pickup" }),
+    templates.buildBookingUpdatedEmail({ name: "Jane", bookingId: 42, carName: "Fortuner", startDate: "2026-12-10", endDate: "2026-12-12", changeSummary: "Dates updated" }),
+    templates.buildPaymentReceivedEmail({ name: "Jane", bookingId: 42, amount: 500, paymentMethod: "GCash", remainingBalance: 1200 }),
+    templates.buildPaymentIssueEmail({ name: "Jane", bookingId: 42, issueRemarks: "Unreadable receipt" }),
+    templates.buildOtpEmail({ otp: "654321", name: "Jane" }),
+  ];
+
+  for (const mail of rendered) {
+    assert.ok(mail.subject && mail.subject.length > 4, "Email must have subject");
+    assert.ok(mail.html.includes("INSTACAR RENTAL SERVICE"), "Email must include InstaCar header");
+    assert.ok(mail.html.includes("0991 590 7335") && mail.html.includes("0917 554 0394"), "Email must include InstaCar contact numbers");
+    assert.ok(mail.text && mail.text.length > 10, "Email must include plain-text body");
+  }
+});
+
+// Test 30: Phases 1-6 (Screens 1-12) Mockup Alignment & UX Regression Tests
+test("UX upgrade regression: Screen 1 Hero + Fleet strip, 2-step Register, Screen 6 Dashboard, Screens 8-12, and Phase 6 consistency", async () => {
+  const fs = await import("node:fs");
+
+  // Pure addDays logic check matching src/components/mobile/mobile-search-sheet.tsx
+  function addDays(dateStr, days) {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const utc = Date.UTC(y, (m || 1) - 1, (d || 1) + days);
+    return new Date(utc).toISOString().slice(0, 10);
+  }
+
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01", "addDays must roll over year/month cleanly");
+  assert.equal(addDays("2026-02-28", 1), "2026-03-01", "addDays must handle February rollover");
+  assert.equal(addDays("invalid", 1), "invalid", "addDays must pass through invalid date strings");
+
+  const mobileSheetSrc = fs.readFileSync(new URL("../src/components/mobile/mobile-search-sheet.tsx", import.meta.url), "utf8");
+  const heroSrc = fs.readFileSync(new URL("../src/components/marketing/hero.tsx", import.meta.url), "utf8");
+  const heroMobileSrc = fs.readFileSync(new URL("../src/components/mobile/hero-mobile-search.tsx", import.meta.url), "utf8");
+  const kayakHeroSrc = fs.readFileSync(new URL("../src/components/marketing/kayak-hero-search.tsx", import.meta.url), "utf8");
+  const userCarsFilterSrc = fs.readFileSync(new URL("../src/components/customer/user-cars-filter.tsx", import.meta.url), "utf8");
+  const landingAvailSrc = fs.readFileSync(new URL("../src/components/marketing/landing-availability-section.tsx", import.meta.url), "utf8");
+  const publicAvailSrc = fs.readFileSync(new URL("../src/components/marketing/public-availability-view.tsx", import.meta.url), "utf8");
+  const userCarCardSrc = fs.readFileSync(new URL("../src/components/customer/user-car-card.tsx", import.meta.url), "utf8");
+  const fleetSectionSrc = fs.readFileSync(new URL("../src/components/marketing/fleet-section.tsx", import.meta.url), "utf8");
+  const registerFormSrc = fs.readFileSync(new URL("../src/components/auth/register-form.tsx", import.meta.url), "utf8");
+  const userDashSrc = fs.readFileSync(new URL("../src/app/(dash)/user/dashboard/page.tsx", import.meta.url), "utf8");
+  const dialogSrc = fs.readFileSync(new URL("../src/components/customer/rent-car-flow-dialog.tsx", import.meta.url), "utf8");
+  const trackStageSrc = fs.readFileSync(new URL("../src/components/customer/track-stage-dialog.tsx", import.meta.url), "utf8");
+  const profileSheetSrc = fs.readFileSync(new URL("../src/components/mobile/profile-sheet.tsx", import.meta.url), "utf8");
+  const mobileBarSrc = fs.readFileSync(new URL("../src/components/mobile/mobile-bottom-bar.tsx", import.meta.url), "utf8");
+  const contactSrc = fs.readFileSync(new URL("../src/components/marketing/contact-section.tsx", import.meta.url), "utf8");
+  const termsSrc = fs.readFileSync(new URL("../src/app/terms/page.tsx", import.meta.url), "utf8");
+
+  // Screen #1 Hero + Trust Strip + Our Fleet Category Strip
+  assert.ok(mobileSheetSrc.includes("export function ExploreHeroBanner("), "mobile-search-sheet must export ExploreHeroBanner");
+  assert.ok(mobileSheetSrc.includes("export function OurFleetCategoryStrip("), "mobile-search-sheet must export OurFleetCategoryStrip");
+  assert.ok(mobileSheetSrc.includes("Book Now") && mobileSheetSrc.includes("Rent a Car for Your Next Trip"), "ExploreHeroBanner must show Book Now headline");
+  assert.ok(mobileSheetSrc.includes("LTFRB/LTO Compliant") && mobileSheetSrc.includes("Self-Drive &amp; With Driver"), "ExploreHeroBanner must show 3-badge trust strip");
+  assert.ok(mobileSheetSrc.includes("Our Fleet") && mobileSheetSrc.includes("View All"), "OurFleetCategoryStrip must include Our Fleet and View All");
+  assert.ok(heroSrc.includes("HeroMobileSearch") && heroMobileSrc.includes("ExploreHeroBanner") && heroMobileSrc.includes("OurFleetCategoryStrip"), "Home Hero must render ExploreHeroBanner and OurFleetCategoryStrip");
+  assert.ok(userCarsFilterSrc.includes("ExploreHeroBanner") && userCarsFilterSrc.includes("OurFleetCategoryStrip"), "UserCarsFilter must render Screen 1 Hero and Fleet strip");
+  assert.ok(publicAvailSrc.includes("ExploreHeroBanner") && publicAvailSrc.includes("OurFleetCategoryStrip"), "PublicAvailabilityView must render Screen 1 Hero and Fleet strip");
+
+  // No hardcoded fake ratings on vehicle cards
+  assert.equal(userCarCardSrc.includes("4.95") || userCarCardSrc.includes("42 trips"), false, "UserCarCard must not show hardcoded fake ratings");
+  assert.equal(fleetSectionSrc.includes("4.95") || fleetSectionSrc.includes("42 trips"), false, "FleetSection must not show hardcoded fake ratings");
+
+  // Screen #8 Search checks: smart defaults + addDays auto-advance + headers
+  assert.ok(mobileSheetSrc.includes("export function addDays(") && mobileSheetSrc.includes("export function getDefaultSearchDates("), "mobile-search-sheet must export addDays and getDefaultSearchDates");
+  assert.ok(mobileSheetSrc.includes("Search &amp; Book Fleet"), "mobile-search-sheet must title modal Search & Book Fleet");
+  for (const [name, src] of [
+    ["mobile-search-sheet", mobileSheetSrc],
+    ["kayak-hero-search", kayakHeroSrc],
+    ["user-cars-filter", userCarsFilterSrc],
+    ["public-availability-view", publicAvailSrc],
+  ]) {
+    assert.ok(src.includes("getDefaultSearchDates"), `${name} must use smart default dates`);
+    assert.ok(src.includes("addDays("), `${name} must auto-advance returnDate via addDays on pickup selection`);
+    assert.ok(src.includes("Search &amp; Book Fleet"), `${name} must title search form Search & Book Fleet`);
+  }
+
+  // Direct 1-tap Select Vehicle / Reserve Now card CTAs
+  for (const [name, src] of [
+    ["landing-availability-section", landingAvailSrc],
+    ["public-availability-view", publicAvailSrc],
+    ["user-car-card", userCarCardSrc],
+  ]) {
+    assert.ok(
+      src.includes('hasSearchedDates ? "Select Vehicle" : "Reserve Now"'),
+      `${name} must label primary CTA "Select Vehicle" when searched and "Reserve Now" by default`,
+    );
+  }
+
+  // Phase 2: 2-Step Registration Wizard (Screens 2, 3, 4)
+  assert.ok(registerFormSrc.includes("Create Account") && registerFormSrc.includes("Account Verification"), "RegisterForm must present 2-step wizard");
+  assert.ok(registerFormSrc.includes("Upload your requirements for account approval.") && registerFormSrc.includes("Submit for Verification"), "RegisterForm Step 2 must match Screen 3");
+  assert.ok(registerFormSrc.includes("Registration Submitted!") && registerFormSrc.includes("Go to Login") && registerFormSrc.includes("Ok"), "RegisterForm confirmation must match Screen 4");
+
+  // Phase 3: Screen 6 Dashboard
+  assert.ok(userDashSrc.includes("My Account") && userDashSrc.includes("Pending Verification"), "UserDashboard must render Screen 6 My Account and Pending Verification");
+  assert.ok(userDashSrc.includes("My Documents") && userDashSrc.includes("My Bookings") && userDashSrc.includes("Account Settings") && userDashSrc.includes("signOutAction"), "UserDashboard must include Screen 6 quick menu & logout");
+
+  // Phase 4 & 5: Screens 10, 11, 12
+  assert.ok(dialogSrc.includes("Included Vehicle Features") && dialogSrc.includes("Book Your Rental") && dialogSrc.includes("Booking Summary") && dialogSrc.includes("View Availability Calendar"), "RentCarFlowDialog must match Screens 10 & 11");
+  assert.ok(trackStageSrc.includes("Proof of Downpayment") && trackStageSrc.includes("Pending Verification"), "TrackStageDialog must reference Proof of Downpayment and Pending Verification");
+
+  // Phase 6: Mobile Bottom Nav, Profile Sheet, Contact, Terms
+  assert.ok(mobileBarSrc.includes("account_status") && profileSheetSrc.includes("My Documents") && profileSheetSrc.includes("Pending Verification"), "Mobile bottom bar & ProfileSheet must show verification status and My Documents");
+  assert.equal(profileSheetSrc.includes("border-neutral") || profileSheetSrc.includes("divide-neutral"), false, "ProfileSheet must use border-border/divide-border tokens");
+  assert.equal(contactSrc.includes("000-0000"), false, "ContactSection must not contain placeholder phone number");
+  assert.ok(contactSrc.includes("0991 590 7335") && contactSrc.includes("0917 554 0394"), "ContactSection must display real InstaCar numbers");
+  assert.ok(termsSrc.includes("two (2) Valid IDs") && termsSrc.includes("one (1) Proof of Billing"), "Terms page must specify 2 Valid IDs and 1 Proof of Billing");
+
+  // Search & Book Fleet must contain zero location/destination/branch filters or keyword brand inputs
+  for (const [name, src] of [
+    ["mobile-search-sheet", mobileSheetSrc],
+    ["kayak-hero-search", kayakHeroSrc],
+    ["user-cars-filter", userCarsFilterSrc],
+    ["landing-availability-section", landingAvailSrc],
+    ["public-availability-view", publicAvailSrc],
+    ["fleet-section", fleetSectionSrc],
+  ]) {
+    assert.equal(
+      /Filter by Branch|All Pickup Branches|All Branches|PICK-UP LOCATION|Search city|by location|Search brand|Quick filter by brand/i.test(src),
+      false,
+      `${name} must not contain location/branch/keyword search filters`,
+    );
+  }
 });

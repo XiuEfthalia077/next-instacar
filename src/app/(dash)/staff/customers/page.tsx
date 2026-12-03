@@ -17,10 +17,13 @@ import { PageHeader } from "@/components/common/page-header";
 import { SectionCard } from "@/components/common/section-card";
 import { StatCard } from "@/components/common/stat-card";
 import { ViewCustomerDocumentsDialog } from "@/components/admin/user-dialogs";
-import { requireRole } from "@/lib/auth";
+import { getSupabase, requireRole } from "@/lib/auth";
 import { customerDirectory, listUsers } from "@/lib/data/users";
 import { formatDate } from "@/lib/datetime";
 import { readFlash, searchParam } from "@/lib/flash";
+import { BUCKETS, signedFileUrls } from "@/lib/storage";
+import { getAdminClient } from "@/lib/supabase-admin";
+import type { AccountVerificationStatus, UserDocumentRevision } from "@/lib/types";
 
 export const instant = false;
 
@@ -58,6 +61,65 @@ export default async function StaffCustomersPage({
   const totalCustomers = directory.length;
   const activeCustomers = directory.filter((c) => c.active_bookings > 0).length;
   const returningCustomers = directory.filter((c) => c.total_bookings > 1).length;
+
+  const accountStatusMap = new Map<
+    number,
+    { account_status: AccountVerificationStatus | null; account_verification_remarks: string | null }
+  >();
+  const revisionsByUser = new Map<number, UserDocumentRevision[]>();
+  const signedUrls: Record<string, string> = {};
+
+  if (directory.length > 0) {
+    const supabase = await getSupabase();
+    const db = getAdminClient() ?? supabase;
+    const customerIds = directory.map((c) => c.id);
+
+    const [{ data: statusRows }, { data: revRows }] = await Promise.all([
+      db
+        .from("users")
+        .select("id, account_status, account_verification_remarks")
+        .in("id", customerIds),
+      db
+        .from("user_document_revisions")
+        .select("*")
+        .in("user_id", customerIds)
+        .order("version", { ascending: false }),
+    ]);
+
+    for (const row of (statusRows ?? []) as Array<{
+      id: number;
+      account_status: AccountVerificationStatus | null;
+      account_verification_remarks: string | null;
+    }>) {
+      accountStatusMap.set(row.id, {
+        account_status: row.account_status,
+        account_verification_remarks: row.account_verification_remarks,
+      });
+    }
+
+    const allRevs = (revRows ?? []) as UserDocumentRevision[];
+    for (const rev of allRevs) {
+      const list = revisionsByUser.get(rev.user_id) ?? [];
+      list.push(rev);
+      revisionsByUser.set(rev.user_id, list);
+    }
+
+    const rawPaths = Array.from(
+      new Set(
+        [
+          ...directory.flatMap((c) => [c.primary_id_url, c.secondary_id_url, c.proof_of_billing_url]),
+          ...allRevs.map((r) => r.file_path),
+        ].filter((p): p is string => Boolean(p && p.trim())),
+      ),
+    );
+
+    if (rawPaths.length > 0) {
+      const resolved = await signedFileUrls(db, BUCKETS.userDocuments, rawPaths);
+      rawPaths.forEach((p, idx) => {
+        if (resolved[idx]) signedUrls[p] = resolved[idx];
+      });
+    }
+  }
 
   return (
     <>
@@ -171,18 +233,33 @@ export default async function StaffCustomersPage({
                       </div>
                     </td>
                     <td className="px-3 py-3 text-center">
-                      {customer.id_verified ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                          <ShieldCheck className="size-3" />
-                          Verified
-                        </span>
-                      ) : customer.primary_id_url ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                          Review
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground">None</span>
-                      )}
+                      {(() => {
+                        const statusMeta = accountStatusMap.get(customer.id);
+                        const accStatus = statusMeta?.account_status;
+                        if (accStatus === "APPROVED" || customer.id_verified) {
+                          return (
+                            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                              <ShieldCheck className="size-3" />
+                              Verified
+                            </span>
+                          );
+                        }
+                        if (accStatus === "REJECTED") {
+                          return (
+                            <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                              Action Required
+                            </span>
+                          );
+                        }
+                        if (customer.primary_id_url || customer.secondary_id_url || customer.proof_of_billing_url) {
+                          return (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                              Pending Review
+                            </span>
+                          );
+                        }
+                        return <span className="text-[11px] text-muted-foreground">None</span>;
+                      })()}
                     </td>
                     <td className="px-3 py-3 text-center font-semibold text-foreground">
                       {customer.total_bookings}
@@ -217,9 +294,14 @@ export default async function StaffCustomersPage({
                           email: customer.email || "",
                           phone: customer.phone,
                           id_verified: customer.id_verified,
+                          account_status: accountStatusMap.get(customer.id)?.account_status ?? null,
+                          account_verification_remarks:
+                            accountStatusMap.get(customer.id)?.account_verification_remarks ?? null,
                           primary_id_url: customer.primary_id_url,
                           secondary_id_url: customer.secondary_id_url,
                           proof_of_billing_url: customer.proof_of_billing_url,
+                          revisions: revisionsByUser.get(customer.id) ?? [],
+                          signedUrls,
                         }}
                         returnTo="/staff/customers"
                       />

@@ -20,7 +20,7 @@ const STEPS = [
   {
     key: "Pending",
     label: "Pending",
-    desc: "Awaiting Verification",
+    desc: "Pending Verification",
     icon: Clock,
   },
   {

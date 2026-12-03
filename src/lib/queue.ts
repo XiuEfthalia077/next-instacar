@@ -10,20 +10,52 @@ import { sendTransactionalEmail } from "@/lib/email-service";
 import { EMAILS_DISABLED } from "@/lib/mailer";
 import {
   buildWelcomeEmail,
+  buildEmailVerificationEmail,
+  buildAccountApprovedEmail,
+  buildAccountRejectedEmail,
+  buildDocumentReplacementEmail,
+  buildDocumentReuploadedCustomerEmail,
+  buildDocumentReuploadedAdminEmail,
+  buildBookingPendingVerificationEmail,
   buildBookingClientEmail,
   buildBookingAdminEmail,
+  buildBookingConfirmedByStaffEmail,
+  buildBookingUpdatedEmail,
+  buildPaymentReceivedEmail,
+  buildPaymentIssueEmail,
   buildOtpEmail,
   buildInquiryUserEmail,
   buildInquiryAdminEmail,
 } from "@/lib/emails/templates";
+import {
+  bookingConfirmedEmail,
+  vehicleReleasedEmail,
+  tripCompletedEmail,
+  bookingCancelledEmail,
+} from "@/lib/emails/booking";
 
 export type EmailJobType =
   | "welcome"
+  | "email_verification"
+  | "account_approved"
+  | "account_rejected"
+  | "document_replacement"
+  | "document_reuploaded_customer"
+  | "document_reuploaded_admin"
+  | "booking_pending_verification"
   | "booking_client_confirmation"
   | "booking_admin_notification"
+  | "booking_confirmed"
+  | "booking_released"
+  | "booking_completed"
+  | "booking_cancelled"
+  | "booking_updated"
+  | "payment_received"
+  | "payment_issue"
   | "otp_verification"
   | "inquiry_user_confirmation"
-  | "inquiry_admin_notification";
+  | "inquiry_admin_notification"
+  | "custom_email";
 
 export interface EmailJobPayload {
   type: EmailJobType;
@@ -72,7 +104,8 @@ export function resolveAppUrl(): string {
  * This is used by both the QStash worker endpoint and the direct dev-fallback runner.
  */
 export async function executeEmailJob(payload: EmailJobPayload) {
-  const { type, email, data } = payload;
+  const { type, email } = payload;
+  const data = payload.data ?? {};
 
   if (!email) {
     throw new Error(`Email recipient is missing for job type: ${type}`);
@@ -88,10 +121,64 @@ export async function executeEmailJob(payload: EmailJobPayload) {
       });
       break;
 
-    case "booking_client_confirmation":
-      emailContent = buildBookingClientEmail({
-        bookingId: data.bookingId,
+    case "email_verification":
+      emailContent = buildEmailVerificationEmail({
         name: data.name,
+        verificationUrl: data.verificationUrl,
+        otp: data.otp,
+        expiresInMinutes: data.expiresInMinutes ?? 30,
+        isEmailChange: Boolean(data.isEmailChange),
+      });
+      break;
+
+    case "account_approved":
+      emailContent = buildAccountApprovedEmail({
+        name: data.name,
+        loginUrl: data.loginUrl || `${resolveAppUrl()}/login`,
+      });
+      break;
+
+    case "account_rejected":
+      emailContent = buildAccountRejectedEmail({
+        name: data.name,
+        remarks: data.remarks,
+        documentsUrl: data.documentsUrl || `${resolveAppUrl()}/user/profile?tab=documents`,
+      });
+      break;
+
+    case "document_replacement":
+      emailContent = buildDocumentReplacementEmail({
+        name: data.name,
+        documentLabel: data.documentLabel || "Verification Document",
+        remarks: data.remarks || "Please upload a clearer copy of this document.",
+        documentsUrl: data.documentsUrl || `${resolveAppUrl()}/user/profile?tab=documents`,
+      });
+      break;
+
+    case "document_reuploaded_customer":
+      emailContent = buildDocumentReuploadedCustomerEmail({
+        name: data.name,
+        documentLabel: data.documentLabel || "Verification Document",
+        version: data.version,
+        documentsUrl: data.documentsUrl || `${resolveAppUrl()}/user/profile?tab=documents`,
+      });
+      break;
+
+    case "document_reuploaded_admin":
+      emailContent = buildDocumentReuploadedAdminEmail({
+        customerName: data.customerName || "Customer",
+        customerEmail: data.customerEmail,
+        userId: data.userId,
+        documentLabel: data.documentLabel || "Verification Document",
+        version: data.version,
+        adminUrl: data.adminUrl || `${resolveAppUrl()}/admin/users?role=user`,
+      });
+      break;
+
+    case "booking_pending_verification":
+      emailContent = buildBookingPendingVerificationEmail({
+        name: data.name,
+        bookingId: data.bookingId,
         carName: data.carName,
         startDate: data.startDate,
         endDate: data.endDate,
@@ -99,9 +186,33 @@ export async function executeEmailJob(payload: EmailJobPayload) {
         returnTime: data.returnTime,
         fulfillmentType: data.fulfillmentType,
         deliveryAddress: data.deliveryAddress,
-        totalPrice: data.totalPrice,
+        totalAmount: data.totalAmount ?? data.totalPrice ?? 0,
         dashboardUrl: data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
       });
+      break;
+
+    case "booking_client_confirmation":
+      if (!data.bookingId && typeof data.subject === "string" && typeof data.html === "string") {
+        emailContent = {
+          subject: data.subject,
+          html: data.html,
+          text: typeof data.text === "string" ? data.text : undefined,
+        };
+      } else {
+        emailContent = buildBookingClientEmail({
+          bookingId: data.bookingId,
+          name: data.name,
+          carName: data.carName,
+          startDate: data.startDate,
+          endDate: data.endDate,
+          pickupTime: data.pickupTime,
+          returnTime: data.returnTime,
+          fulfillmentType: data.fulfillmentType,
+          deliveryAddress: data.deliveryAddress,
+          totalPrice: data.totalPrice,
+          dashboardUrl: data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
+        });
+      }
       break;
 
     case "booking_admin_notification":
@@ -116,6 +227,109 @@ export async function executeEmailJob(payload: EmailJobPayload) {
         bookingType: data.bookingType,
         totalPrice: data.totalPrice,
         adminUrl: data.adminUrl || `${resolveAppUrl()}/admin/bookings_online`,
+      });
+      break;
+
+    case "booking_confirmed":
+      emailContent = data.bookingId && data.carName && data.startDate && data.endDate
+        ? buildBookingConfirmedByStaffEmail({
+            name: data.name,
+            bookingId: data.bookingId,
+            carName: data.carName,
+            startDate: data.startDate,
+            endDate: data.endDate,
+            fulfillmentType: data.fulfillmentType || "Pickup",
+            dashboardUrl: data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
+          })
+        : bookingConfirmedEmail(
+            data.name,
+            data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
+            {
+              bookingId: data.bookingId,
+              carName: data.carName,
+              startDate: data.startDate,
+              endDate: data.endDate,
+              fulfillmentType: data.fulfillmentType,
+            },
+          );
+      break;
+
+    case "booking_released":
+      emailContent = vehicleReleasedEmail(
+        data.name,
+        data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
+        {
+          bookingId: data.bookingId,
+          carName: data.carName,
+          endDate: data.endDate,
+          returnTime: data.returnTime,
+        },
+      );
+      break;
+
+    case "booking_completed":
+      emailContent = tripCompletedEmail(
+        data.name,
+        data.reviewUrl || `${resolveAppUrl()}/leave_review${data.bookingId ? `?booking_id=${data.bookingId}` : ""}`,
+        {
+          bookingId: data.bookingId,
+          carName: data.carName,
+          totalPrice: data.totalPrice,
+          extensionHours: data.extensionHours,
+        },
+      );
+      break;
+
+    case "booking_cancelled":
+      emailContent = bookingCancelledEmail(
+        data.name,
+        data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
+        {
+          bookingId: data.bookingId,
+          carName: data.carName,
+          reason: data.reason,
+          cancellationFee: data.cancellationFee,
+        },
+      );
+      break;
+
+    case "booking_updated":
+      emailContent = buildBookingUpdatedEmail({
+        name: data.name,
+        bookingId: data.bookingId,
+        carName: data.carName || "Vehicle",
+        previousCarName: data.previousCarName,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        pickupTime: data.pickupTime,
+        returnTime: data.returnTime,
+        fulfillmentType: data.fulfillmentType,
+        totalPrice: data.totalPrice,
+        changeSummary: data.changeSummary,
+        dashboardUrl: data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
+      });
+      break;
+
+    case "payment_received":
+      emailContent = buildPaymentReceivedEmail({
+        name: data.name,
+        bookingId: data.bookingId,
+        amount: data.amount,
+        paymentMethod: data.paymentMethod,
+        referenceNumber: data.referenceNumber,
+        remainingBalance: data.remainingBalance,
+        notes: data.notes,
+        dashboardUrl: data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
+      });
+      break;
+
+    case "payment_issue":
+      emailContent = buildPaymentIssueEmail({
+        name: data.name,
+        bookingId: data.bookingId,
+        issueRemarks: data.issueRemarks,
+        carName: data.carName,
+        dashboardUrl: data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
       });
       break;
 
@@ -145,6 +359,17 @@ export async function executeEmailJob(payload: EmailJobPayload) {
       });
       break;
 
+    case "custom_email":
+      if (typeof data.subject !== "string" || typeof data.html !== "string") {
+        throw new Error("Custom email job requires 'subject' and 'html' in data");
+      }
+      emailContent = {
+        subject: data.subject,
+        html: data.html,
+        text: typeof data.text === "string" ? data.text : undefined,
+      };
+      break;
+
     default:
       throw new Error(`Unknown email job type: ${type}`);
   }
@@ -170,7 +395,7 @@ export async function queueEmail(payload: EmailJobPayload): Promise<{
   fallback?: boolean;
   error?: string;
 }> {
-  if (EMAILS_DISABLED) {
+  if (EMAILS_DISABLED || process.env.DISABLE_EMAIL === "true") {
     console.info(`[QStash] (Paused) Suppressed email job "${payload.type}" to ${payload.email}`);
     return { queued: true };
   }

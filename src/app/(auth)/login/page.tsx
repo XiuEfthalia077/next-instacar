@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { CarFront, CheckCircle2, ShieldCheck, Sparkles, Star } from "lucide-react";
 
 import { LoginForm } from "@/components/auth/login-form";
+import { readFlash, searchParam } from "@/lib/flash";
 
 export const metadata: Metadata = {
   title: "Sign In | InstaCar",
@@ -15,7 +17,15 @@ export const metadata: Metadata = {
  * Left: Visual brand showcase with vehicle graphics and trust badges.
  * Right: High-conversion login form with Email, Password, and Google OAuth.
  */
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  await connection();
+  const params = await searchParams;
+  const flash = readFlash(params);
+  const next = searchParam(params, "next");
   return (
     <div className="min-h-screen w-full grid grid-cols-1 md:grid-cols-12 bg-background font-sans text-foreground">
       {/* ── Left Column: Visual Showcase (Hidden on Small Screens) ── */}
@@ -114,7 +124,12 @@ export default function LoginPage() {
           </div>
 
           <Suspense fallback={<div className="h-72 flex items-center justify-center text-xs text-muted-foreground">Loading authentication form...</div>}>
-            <LoginForm />
+            <LoginForm
+              flash={flash.success}
+              errorFlash={flash.error}
+              warningFlash={flash.warning}
+              next={next}
+            />
           </Suspense>
         </div>
       </div>

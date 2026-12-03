@@ -36,6 +36,7 @@ import {
 } from "@/lib/emails/booking";
 import { flashRedirect } from "@/lib/flash";
 import { manilaNowTimestamp, wallClockTimestamp } from "@/lib/datetime";
+import { sendTransactionalEmail } from "@/lib/email-service";
 import { sendMail, adminInbox, EMAILS_DISABLED } from "@/lib/mailer";
 import { queueEmail, resolveAppUrl } from "@/lib/queue";
 import { BUCKETS, buildFileName, uploadFile, removeFile } from "@/lib/storage";
@@ -202,33 +203,19 @@ async function bookingContact(bookingId: number) {
 
 /**
  * Non-blocking asynchronous background notification.
- * Under no circumstance does the HTTP response await SMTP handshakes or third-party delivery inline.
+ * Invoked inside Next.js `after()` so the HTTP response is never blocked on SMTP/Resend handshakes.
  */
-function notifyAsync(to: string, mail: { subject: string; html: string }) {
-  if (!to || EMAILS_DISABLED) return;
-  void (async () => {
-    try {
-      const qstashToken =
-        process.env.QSTASH_TOKEN ||
-        process.env.UPSTASH_TOKEN ||
-        process.env.UPSTASH_QSTASH_TOKEN;
-
-      if (qstashToken) {
-        await queueEmail({
-          type: "booking_client_confirmation",
-          email: to,
-          data: {
-            subject: mail.subject,
-            html: mail.html,
-          },
-        });
-      } else {
-        await sendMail({ to, subject: mail.subject, html: mail.html });
-      }
-    } catch (error) {
-      console.error("[instacar][async-email-error] Background email delivery failed:", error);
-    }
-  })();
+async function notifyAsync(to: string, mail: { subject: string; html: string }) {
+  if (!to || EMAILS_DISABLED || process.env.DISABLE_EMAIL === "true") return;
+  try {
+    await sendTransactionalEmail({
+      to,
+      subject: mail.subject,
+      html: mail.html,
+    });
+  } catch (error) {
+    console.error("[instacar][async-email-error] Background email delivery failed:", error);
+  }
 }
 
 /**
@@ -461,7 +448,7 @@ export async function updateBookingStatusAction(formData: FormData) {
 
     after(async () => {
       try {
-        notifyAsync(
+        await notifyAsync(
           customerEmail,
           vehicleReleasedEmail(customerName, siteUrl("/user/dashboard")),
         );
@@ -522,6 +509,17 @@ export async function updateBookingStatusAction(formData: FormData) {
 
       if (extUpdate.error) flashRedirect(back, "error", `Failed to update booking: ${extUpdate.error.message}`);
 
+      after(async () => {
+        try {
+          await notifyAsync(
+            customerEmail,
+            tripCompletedEmail(customerName, siteUrl(`/leave_review?booking_id=${bookingId}`)),
+          );
+        } catch (err) {
+          console.error("[bookings:after] Completed email error:", err);
+        }
+      });
+
       refreshBookingViews(bookingId);
       flashRedirect(
         redirectTo || detailsUrl,
@@ -558,7 +556,7 @@ export async function updateBookingStatusAction(formData: FormData) {
 
     after(async () => {
       try {
-        notifyAsync(
+        await notifyAsync(
           customerEmail,
           tripCompletedEmail(customerName, siteUrl(`/leave_review?booking_id=${bookingId}`)),
         );
@@ -617,7 +615,7 @@ export async function updateBookingStatusAction(formData: FormData) {
     // 3. Decoupled background email dispatch using Next.js after()
     after(async () => {
       try {
-        notifyAsync(customerEmail, bookingConfirmedEmail(customerName, siteUrl("/user/dashboard")));
+        await notifyAsync(customerEmail, bookingConfirmedEmail(customerName, siteUrl("/user/dashboard")));
       } catch (err) {
         console.error("[bookings:after] Confirmed email error:", err);
       }
@@ -649,7 +647,7 @@ export async function updateBookingStatusAction(formData: FormData) {
 
     after(async () => {
       try {
-        notifyAsync(customerEmail, bookingCancelledEmail(customerName, siteUrl("/user/dashboard")));
+        await notifyAsync(customerEmail, bookingCancelledEmail(customerName, siteUrl("/user/dashboard")));
       } catch (err) {
         console.error("[bookings:after] Cancelled email error:", err);
       }
@@ -980,7 +978,7 @@ export async function updateBookingAction(formData: FormData) {
   const { data: oldData } = await db
     .from("bookings")
     .select(
-      "id, car_id, user_id, guest_name, gmail, primary_id_path, secondary_id_path, proof_billing_path, branch_id",
+      "id, car_id, user_id, guest_name, gmail, primary_id_path, secondary_id_path, proof_billing_path, branch_id, start_date, end_date, pickup_time, return_time",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -1076,6 +1074,49 @@ export async function updateBookingAction(formData: FormData) {
     await db.from("cars").update({ status: "Active" }).eq("id", carId);
   }
 
+  const scheduleChanged =
+    old.start_date !== startDate ||
+    old.end_date !== endDate ||
+    (old.pickup_time ?? "") !== pickupTime ||
+    (old.return_time ?? "") !== returnTime;
+  const vehicleChanged = Boolean(old.car_id && old.car_id !== carId);
+
+  if (scheduleChanged || vehicleChanged) {
+    const prevCar = vehicleChanged && old.car_id ? await carPricing(old.car_id) : null;
+    const previousCarName = prevCar
+      ? `${prevCar.brand ?? ""} ${prevCar.model ?? ""}`.trim() || undefined
+      : undefined;
+    const carName = `${car.brand ?? ""} ${car.model ?? ""}`.trim() || "Vehicle";
+    const changes: string[] = [];
+    if (vehicleChanged) changes.push(`Vehicle changed to ${carName}`);
+    if (scheduleChanged) changes.push(`Schedule updated to ${startDate} ${pickupTime} – ${endDate} ${returnTime}`);
+    const contact = await bookingContact(bookingId);
+    if (contact.email) {
+      after(async () => {
+        try {
+          await queueEmail({
+            type: "booking_updated",
+            email: contact.email,
+            data: {
+              name: contact.name,
+              bookingId,
+              carName,
+              previousCarName,
+              startDate,
+              endDate,
+              pickupTime,
+              returnTime,
+              totalPrice,
+              changeSummary: changes.join("; "),
+            },
+          });
+        } catch (err) {
+          console.error("[updateBookingAction] booking_updated email error:", err);
+        }
+      });
+    }
+  }
+
   refreshBookingViews(bookingId);
   flashRedirect(home, "success", `Booking updated successfully! New total: ${totalPrice.toFixed(2)}`);
 }
@@ -1099,7 +1140,7 @@ export async function updateReservationAction(formData: FormData) {
   const { data: oldData } = await db
     .from("bookings")
     .select(
-      "id, car_id, status, primary_id_path, secondary_id_path, proof_billing_path, proof_payment_path, branch_id, total_price, delivery_fee, pickup_fee, discount_price",
+      "id, car_id, status, start_date, end_date, pickup_time, return_time, primary_id_path, secondary_id_path, proof_billing_path, proof_payment_path, branch_id, total_price, delivery_fee, pickup_fee, discount_price",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -1179,6 +1220,8 @@ export async function updateReservationAction(formData: FormData) {
     if (result.ok) paths[key] = `${folder}/${fileName}`;
   }
 
+  let resolvedFinalTotal = money(formData, "total_price");
+
   const releaseLock = await bookingMutex.lock(`car:${carId}`);
   try {
     const raceOverlap = await hasOverlap({
@@ -1222,6 +1265,8 @@ export async function updateReservationAction(formData: FormData) {
       }
     }
 
+    resolvedFinalTotal = finalTotalPrice ?? money(formData, "total_price");
+
     const { error } = await db
       .from("bookings")
       .update({
@@ -1232,7 +1277,7 @@ export async function updateReservationAction(formData: FormData) {
         end_date: endDate,
         pickup_time: pickupTime,
         return_time: returnTime,
-        total_price: finalTotalPrice ?? money(formData, "total_price"),
+        total_price: resolvedFinalTotal,
         down_payment: money(formData, "down_payment"),
         primary_id_path: paths.primary || null,
         secondary_id_path: paths.secondary || null,
@@ -1259,6 +1304,56 @@ export async function updateReservationAction(formData: FormData) {
     }
   } finally {
     releaseLock();
+  }
+
+  const scheduleChanged =
+    old.start_date !== startDate ||
+    old.end_date !== endDate ||
+    (old.pickup_time ?? "") !== pickupTime ||
+    (old.return_time ?? "") !== returnTime;
+  const vehicleChanged = Boolean(old.car_id && old.car_id !== carId);
+
+  if (scheduleChanged || vehicleChanged) {
+    const [newCarInfo, prevCarInfo, contact] = await Promise.all([
+      carId ? carPricing(carId) : Promise.resolve(null),
+      vehicleChanged && old.car_id ? carPricing(old.car_id) : Promise.resolve(null),
+      bookingContact(bookingId),
+    ]);
+    const carName = newCarInfo
+      ? `${newCarInfo.brand ?? ""} ${newCarInfo.model ?? ""}`.trim() || "Vehicle"
+      : "Vehicle";
+    const previousCarName = prevCarInfo
+      ? `${prevCarInfo.brand ?? ""} ${prevCarInfo.model ?? ""}`.trim() || undefined
+      : undefined;
+    const changes: string[] = [];
+    if (vehicleChanged) changes.push(`Vehicle changed to ${carName}`);
+    if (scheduleChanged) changes.push(`Schedule updated to ${startDate} ${pickupTime} – ${endDate} ${returnTime}`);
+
+    if (contact.email) {
+      after(async () => {
+        try {
+          await queueEmail({
+            type: "booking_updated",
+            email: contact.email,
+            data: {
+              name: contact.name,
+              bookingId,
+              carName,
+              previousCarName,
+              startDate,
+              endDate,
+              pickupTime,
+              returnTime,
+              fulfillmentType: fulfillment,
+              totalPrice: resolvedFinalTotal,
+              changeSummary: changes.join("; "),
+            },
+          });
+        } catch (err) {
+          console.error("[updateReservationAction] booking_updated email error:", err);
+        }
+      });
+    }
   }
 
   refreshBookingViews(bookingId);
@@ -1860,6 +1955,30 @@ export async function payRemainingBalanceAction(formData: FormData) {
     remark: remarkText,
   });
 
+  const contact = await bookingContact(bookingId);
+  if (contact.email) {
+    after(async () => {
+      try {
+        await queueEmail({
+          type: "payment_received",
+          email: contact.email,
+          data: {
+            name: contact.name,
+            bookingId,
+            amount,
+            paymentMethod: method,
+            referenceNumber: reference || null,
+            remainingBalance: newBalance,
+            notes: notes || null,
+            dashboardUrl: `${resolveAppUrl()}/user/mybookings`,
+          },
+        });
+      } catch (err) {
+        console.error("[payRemainingBalanceAction] payment_received email error:", err);
+      }
+    });
+  }
+
   refreshBookingViews(bookingId);
   flashRedirect(
     back,
@@ -1873,7 +1992,7 @@ export async function payRemainingBalanceAction(formData: FormData) {
 /* ------------------------------------------------------------------ */
 
 export async function createBookingAction(formData: FormData) {
-  let session = await getSession();
+  const session = await getSession();
   const supabase = await getSupabase();
   const db = getAdminClient() ?? supabase;
 
@@ -1885,111 +2004,60 @@ export async function createBookingAction(formData: FormData) {
 
   const back = carId ? `/user/cars?car=${carId}` : "/user/cars";
 
+  // Section 4/8: Only logged-in customers with VERIFIED / APPROVED account status can book online
+  if (!session) {
+    flashRedirect(
+      "/login",
+      "error",
+      "Please sign in with a verified InstaCar account to book a vehicle.",
+    );
+  }
+
   if (!carId || !startDate || !endDate) {
     flashRedirect(back, "error", "Invalid request.");
   }
 
-  // Guest Checkout support: Allow seamless guest booking with optional post-booking account conversion
-  let effectiveUserId = session?.userId;
-  let isGuestCheckout = false;
-  if (!session) {
-    isGuestCheckout = true;
-    const guestName = str(formData, "guest_name") || "Valued Customer";
-    const guestEmail = str(formData, "guest_email").toLowerCase().trim();
-    const guestPhone = str(formData, "guest_phone");
-    const guestPassword = str(formData, "guest_password");
+  const effectiveUserId = session.userId;
 
-    if (!guestEmail) {
-      flashRedirect(back, "error", "Please provide your email address to confirm your booking.");
-    }
+  const { data: userStatusRow } = await db
+    .from("users")
+    .select(
+      "name, email, account_status, id_verified, primary_id_url, secondary_id_url, proof_of_billing_url",
+    )
+    .eq("id", session.userId)
+    .maybeSingle();
 
-    // Check if user already exists in public.users
-    const { data: existingUser } = await db
-      .from("users")
-      .select("id, name, email")
-      .eq("email", guestEmail)
-      .maybeSingle();
+  const uStatus = userStatusRow as {
+    name?: string | null;
+    email?: string | null;
+    account_status?: string | null;
+    id_verified?: boolean | null;
+    primary_id_url?: string | null;
+    secondary_id_url?: string | null;
+    proof_of_billing_url?: string | null;
+  } | null;
 
-    if (existingUser) {
-      effectiveUserId = (existingUser as { id: number }).id;
-    } else {
-      let createdAuthUserId: string | null = null;
-      if (guestPassword && guestPassword.length >= 8) {
-        // Create user in Supabase Auth via Admin API if password supplied upfront
-        const { data: createdAuth, error: authErr } = await db.auth.admin.createUser({
-          email: guestEmail,
-          password: guestPassword,
-          email_confirm: true,
-          user_metadata: {
-            name: guestName,
-            phone: guestPhone || null,
-          },
-        });
-        if (createdAuth?.user) createdAuthUserId = createdAuth.user.id;
-      }
+  const isApprovedAccount =
+    session.role !== "user" ||
+    uStatus?.account_status === "APPROVED" ||
+    (uStatus?.account_status !== "REJECTED" && Boolean(uStatus?.id_verified));
 
-      // Check if trigger created row in public.users
-      const { data: newDbUser } = await db
-        .from("users")
-        .select("id")
-        .eq("email", guestEmail)
-        .maybeSingle();
-
-      if (newDbUser) {
-        effectiveUserId = (newDbUser as { id: number }).id;
-      } else {
-        const { data: insertedUser, error: insertErr } = await db
-          .from("users")
-          .insert({
-            auth_id: createdAuthUserId,
-            name: guestName,
-            email: guestEmail,
-            phone: guestPhone || null,
-            role: "user",
-          })
-          .select("id")
-          .single();
-
-        if (insertErr || !insertedUser) {
-          flashRedirect(back, "error", "Failed to register customer profile.");
-        }
-        effectiveUserId = (insertedUser as { id: number }).id;
-      }
-
-      if (guestPassword && guestPassword.length >= 8) {
-        // Sign in the user if password was provided upfront
-        try {
-          await supabase.auth.signInWithPassword({
-            email: guestEmail,
-            password: guestPassword,
-          });
-          isGuestCheckout = false;
-        } catch {
-          // Continue as guest checkout
-        }
-      }
-    }
+  if (!isApprovedAccount) {
+    flashRedirect(
+      "/user/profile?tab=documents",
+      "error",
+      uStatus?.account_status === "REJECTED"
+        ? "Your account verification requires attention. Please update your documents before booking."
+        : "Your account is still PENDING VERIFICATION. You cannot book a vehicle until InstaCar approves your IDs. For faster verification, contact 0991 590 7335 / 0917 554 0394.",
+    );
   }
 
-  // Task 2: Enforce Pending Account rule — logged-in customers with PENDING/REJECTED status cannot book until verified
-  if (session && session.role === "user") {
-    const { data: userStatusRow } = await db
-      .from("users")
-      .select("account_status, id_verified")
-      .eq("id", session.userId)
-      .maybeSingle();
-
-    const uStatus = userStatusRow as { account_status?: string | null; id_verified?: boolean | null } | null;
-    const isApprovedAccount =
-      uStatus?.account_status === "APPROVED" || Boolean(uStatus?.id_verified);
-
-    if (!isApprovedAccount) {
-      flashRedirect(
-        "/user/profile?tab=documents",
-        "error",
-        "Your account is still PENDING VERIFICATION. You cannot book a vehicle until InstaCar approves your IDs. For faster verification, contact 0991 590 7335 / 0917 554 0394.",
-      );
-    }
+  if (formData.has("agree_terms") && str(formData, "agree_terms") !== "1") {
+    flashRedirect(
+      back,
+      "error",
+      "Please confirm the Customer Agreement and Terms & Conditions before submitting your booking.",
+    );
   }
 
   const hours =
@@ -2019,13 +2087,7 @@ export async function createBookingAction(formData: FormData) {
 
   const totalPrice = priceFor(car, hours);
 
-  const { data: profile } = await db
-    .from("users")
-    .select("name")
-    .eq("id", effectiveUserId)
-    .maybeSingle();
-
-  const folderName = ((profile as { name: string | null } | null)?.name ?? `user_${effectiveUserId}`)
+  const folderName = (uStatus?.name ?? session.name ?? `user_${effectiveUserId}`)
     .replace(/[^a-zA-Z0-9_-]/g, "_");
   const folder = `${folderName}_${effectiveUserId}`;
 
@@ -2044,50 +2106,32 @@ export async function createBookingAction(formData: FormData) {
     return result.ok ? `${folder}/${fileName}` : "";
   };
 
-  let primaryId = await upload("primary_id", "primary");
-  if (!primaryId) {
-    primaryId = str(formData, "existing_primary_id") || "";
-  }
-  if (!primaryId && effectiveUserId) {
-    const { data: userDoc } = await db
-      .from("users")
-      .select("primary_id_url")
-      .eq("id", effectiveUserId)
-      .maybeSingle();
-    if (userDoc?.primary_id_url) {
-      primaryId = userDoc.primary_id_url;
-    }
-  }
+  // Approved customers do not re-upload IDs or Proof of Billing; reuse verified profile documents.
+  const primaryId =
+    (await upload("primary_id", "primary")) ||
+    str(formData, "existing_primary_id") ||
+    uStatus?.primary_id_url ||
+    "";
 
-  if (!primaryId) {
-    flashRedirect(back, "error", "Primary ID is required (JPG, PNG, or PDF only, max 5MB).");
-  }
+  const secondaryId =
+    (await upload("secondary_id", "secondary")) ||
+    str(formData, "existing_secondary_id") ||
+    uStatus?.secondary_id_url ||
+    "";
 
-  let secondaryId = await upload("secondary_id", "secondary");
-  if (!secondaryId) {
-    secondaryId = str(formData, "existing_secondary_id") || "";
-  }
-
-  let proofBilling = await upload("proof_of_billing", "billing");
-  if (!proofBilling) {
-    proofBilling = str(formData, "existing_proof_of_billing") || "";
-  }
+  const proofBilling =
+    (await upload("proof_of_billing", "billing")) ||
+    str(formData, "existing_proof_of_billing") ||
+    uStatus?.proof_of_billing_url ||
+    "";
 
   const proofPayment = await upload("proof_of_payment", "payment");
-
-  // Auto-sync documents to user's profile for seamless repeat bookings
-  if (effectiveUserId) {
-    const docUpdates: Record<string, string> = {};
-    if (primaryId) docUpdates.primary_id_url = primaryId;
-    if (secondaryId) docUpdates.secondary_id_url = secondaryId;
-    if (proofBilling) docUpdates.proof_of_billing_url = proofBilling;
-    if (Object.keys(docUpdates).length > 0) {
-      try {
-        await db.from("users").update(docUpdates).eq("id", effectiveUserId);
-      } catch (err) {
-        console.warn("[booking] could not sync documents to user profile:", err);
-      }
-    }
+  if (!proofPayment) {
+    flashRedirect(
+      back,
+      "error",
+      "Proof of Downpayment is required before submitting your booking.",
+    );
   }
 
   const fulfillment = fulfillmentValue(str(formData, "fulfillment_type", "pickup"));
@@ -2134,10 +2178,10 @@ export async function createBookingAction(formData: FormData) {
         fulfillment_type: fulfillment,
         delivery_address: deliveryAddressVal,
         return_delivery_address: returnAddressVal,
-        primary_id_path: primaryId,
+        primary_id_path: primaryId || null,
         secondary_id_path: secondaryId || null,
         proof_billing_path: proofBilling || null,
-        proof_payment_path: proofPayment || null,
+        proof_payment_path: proofPayment,
       })
       .select("id")
       .maybeSingle();
@@ -2162,37 +2206,25 @@ export async function createBookingAction(formData: FormData) {
 
   const bookingId = (insertedBooking as { id: number } | null)?.id ?? 0;
 
-  // Feature B: Queue online booking confirmation to client & notification to admin
+  // Send automated "Booking Submitted (Pending Verification)" email & Admin alert
   try {
     const carName = `${car.brand ?? ""} ${car.model ?? ""}`.trim() || "Vehicle";
-    const customerEmail = session?.email || str(formData, "guest_email") || null;
-    const customerName = session?.name || str(formData, "guest_name") || "Customer";
-    const customerPhone = str(formData, "guest_phone") || null;
+    const customerEmail = uStatus?.email || session.email || null;
+    const customerName = uStatus?.name || session.name || "Customer";
 
     if (customerEmail) {
-      // Task 6: Send automated "Booking Submitted (Pending Verification)" email
-      try {
-        const [{ sendTransactionalEmail }, { buildBookingPendingVerificationEmail }] = await Promise.all([
-          import("@/lib/email-service"),
-          import("@/lib/emails/templates"),
-        ]);
-        const pendingMail = buildBookingPendingVerificationEmail({
+      await queueEmail({
+        type: "booking_pending_verification",
+        email: customerEmail,
+        data: {
           name: customerName,
           bookingId,
           carName,
           startDate,
           endDate,
           totalAmount: totalPrice,
-        });
-        await sendTransactionalEmail({
-          to: customerEmail,
-          subject: pendingMail.subject,
-          html: pendingMail.html,
-          text: pendingMail.text,
-        });
-      } catch (mailErr) {
-        console.error("[createBookingAction] Pending verification email failed:", mailErr);
-      }
+        },
+      });
     }
 
     const adminEmail = adminInbox();
@@ -2204,7 +2236,7 @@ export async function createBookingAction(formData: FormData) {
           bookingId,
           customerName,
           customerEmail,
-          customerPhone,
+          customerPhone: null,
           carName,
           startDate,
           endDate,
@@ -2224,15 +2256,10 @@ export async function createBookingAction(formData: FormData) {
   revalidatePath("/staff/bookings");
   revalidatePath("/shared/calendar");
 
-  const guestEmailVal = !session ? str(formData, "guest_email").toLowerCase().trim() : "";
-  const destinationUrl = isGuestCheckout
-    ? `/?guest_booking_id=${bookingId}&email=${encodeURIComponent(guestEmailVal)}&prompt_signup=1`
-    : "/user/mybookings";
-
   flashRedirect(
-    destinationUrl,
+    "/user/mybookings",
     "success",
-    "BOOKING SUBMITTED SUCCESSFULLY! Your booking and submitted requirements are currently under review. Please wait for our staff to verify your documents and payment and confirm your booking. For faster confirmation, please contact us: 0991 590 7335 / 0917 554 0394.",
+    "BOOKING SUBMITTED SUCCESSFULLY!\nYour booking and submitted requirements are currently under review. Please wait for our staff to verify your documents and payment and confirm your booking.\nFor faster confirmation, please contact us:\n0991 590 7335 / 0917 554 0394",
   );
 }
 

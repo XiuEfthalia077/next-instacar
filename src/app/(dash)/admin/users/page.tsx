@@ -26,12 +26,15 @@ import { Flash } from "@/components/common/flash";
 import { PageHeader } from "@/components/common/page-header";
 import { PillTabs } from "@/components/common/pill-tabs";
 import { TablePagination } from "@/components/common/data-table";
-import { requireRole } from "@/lib/auth";
+import { getSupabase, requireRole } from "@/lib/auth";
 import { connection } from "next/server";
 import { listBranches } from "@/lib/data/cars";
 import { readPage, readPerPage } from "@/lib/data/scope";
 import { listUsers } from "@/lib/data/users";
 import { readFlash, searchParam } from "@/lib/flash";
+import { BUCKETS, signedFileUrls } from "@/lib/storage";
+import { getAdminClient } from "@/lib/supabase-admin";
+import type { UserDocumentRevision } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ROLES = ["user", "staff", "operator", "admin"] as const;
@@ -111,6 +114,44 @@ export default async function AdminUsersPage({
     listUsers(session, { role, search, page, perPage }),
     listBranches(true),
   ]);
+
+  const revisionsByUser = new Map<number, UserDocumentRevision[]>();
+  const signedUrls: Record<string, string> = {};
+
+  if (role === "user" && rows.length > 0) {
+    const supabase = await getSupabase();
+    const db = getAdminClient() ?? supabase;
+    const customerIds = rows.map((u) => u.id);
+
+    const { data: revRows } = await db
+      .from("user_document_revisions")
+      .select("*")
+      .in("user_id", customerIds)
+      .order("version", { ascending: false });
+
+    const allRevs = (revRows ?? []) as UserDocumentRevision[];
+    for (const rev of allRevs) {
+      const list = revisionsByUser.get(rev.user_id) ?? [];
+      list.push(rev);
+      revisionsByUser.set(rev.user_id, list);
+    }
+
+    const rawPaths = Array.from(
+      new Set(
+        [
+          ...rows.flatMap((u) => [u.primary_id_url, u.secondary_id_url, u.proof_of_billing_url]),
+          ...allRevs.map((r) => r.file_path),
+        ].filter((p): p is string => Boolean(p && p.trim())),
+      ),
+    );
+
+    if (rawPaths.length > 0) {
+      const resolved = await signedFileUrls(db, BUCKETS.userDocuments, rawPaths);
+      rawPaths.forEach((p, idx) => {
+        if (resolved[idx]) signedUrls[p] = resolved[idx];
+      });
+    }
+  }
 
   const roleLabel = capitalize(role);
   const rolePlural = `${role}s`;
@@ -256,18 +297,22 @@ export default async function AdminUsersPage({
 
                   {role === "user" && (
                     <div className="mt-2.5 flex items-center gap-2">
-                      {user.id_verified ? (
+                      {user.account_status === "APPROVED" || user.id_verified ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                           <ShieldCheck className="size-3" />
-                          Verified ID
+                          Verified / Approved
                         </span>
-                      ) : user.primary_id_url ? (
+                      ) : user.account_status === "REJECTED" ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                          Action Required
+                        </span>
+                      ) : user.primary_id_url || user.secondary_id_url || user.proof_of_billing_url ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                          ID Review Pending
+                          Pending Verification
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-                          No ID On File
+                          No Docs On File
                         </span>
                       )}
                     </div>
@@ -277,7 +322,11 @@ export default async function AdminUsersPage({
                 <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                   {role === "user" && (
                     <ViewCustomerDocumentsDialog
-                      customer={user}
+                      customer={{
+                        ...user,
+                        revisions: revisionsByUser.get(user.id) ?? [],
+                        signedUrls,
+                      }}
                       returnTo={`/admin/users?role=${role}`}
                     />
                   )}

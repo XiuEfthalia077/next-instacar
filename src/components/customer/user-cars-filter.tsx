@@ -1,40 +1,45 @@
 "use client";
 
-import { useId, useState, useTransition, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, useTransition, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   CalendarDays,
   Car,
-  Check,
   Clock,
   Info,
-  MapPin,
   RotateCcw,
   Search,
   SlidersHorizontal,
-  Tag,
 } from "lucide-react";
-import Link from "next/link";
-import { MobileSearchPill, MobileSearchSheet } from "@/components/mobile/mobile-search-sheet";
+import {
+  ExploreHeroBanner,
+  MobileSearchSheet,
+  OurFleetCategoryStrip,
+  addDays,
+  calculateRentalDuration,
+  deriveHeroFleetTiles,
+  deriveVehicleTypeOptions,
+  getDefaultSearchDates,
+  type FleetCarSummary,
+} from "@/components/mobile/mobile-search-sheet";
 import { DatePicker } from "@/components/common/date-picker";
 import { TimePicker } from "@/components/common/time-picker";
 import { cn } from "@/lib/utils";
 
 interface UserCarsFilterProps {
-  branches: Array<{ id: number; name: string }>;
-  availableTypes: string[];
+  fleetCars?: FleetCarSummary[];
+  availableTypes?: string[];
   totalFleetCount: number;
   matchingCount: number;
   displayedCount: number;
-  search?: string;
   typeFilter?: string;
-  branchFilter?: string;
-  statusFilter?: string;
-  perPage?: number;
+  perPage?: number | "all";
   pickupDate?: string;
   returnDate?: string;
   pickupTime?: string;
   returnTime?: string;
+  hasSearchedDates?: boolean;
 }
 
 const CONTROL_CLASS =
@@ -44,16 +49,12 @@ const LABEL_CLASS =
   "mb-1.5 flex items-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground";
 
 export function UserCarsFilter({
-  branches,
-  availableTypes,
+  fleetCars,
   totalFleetCount,
   matchingCount,
   displayedCount,
-  search = "",
   typeFilter = "All",
-  branchFilter = "All",
-  statusFilter = "All",
-  perPage = 12,
+  perPage = "all",
   pickupDate = "",
   returnDate = "",
   pickupTime = "",
@@ -61,247 +62,313 @@ export function UserCarsFilter({
 }: UserCarsFilterProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const formId = useId();
   const [searchSheetOpen, setSearchSheetOpen] = useState(false);
 
-  const [currentPickupDate, setCurrentPickupDate] = useState(pickupDate);
-  const [currentReturnDate, setCurrentReturnDate] = useState(returnDate);
-  const [currentPickupTime, setCurrentPickupTime] = useState(pickupTime);
-  const [currentReturnTime, setCurrentReturnTime] = useState(returnTime);
+  const categoryOptions = useMemo(
+    () => deriveVehicleTypeOptions(fleetCars),
+    [fleetCars],
+  );
+  const fleetTiles = useMemo(
+    () => deriveHeroFleetTiles(fleetCars, true),
+    [fleetCars],
+  );
+  const featuredCar = fleetCars && fleetCars.length > 0 ? fleetCars[0] : null;
+
+  const smartDefaults = useMemo(() => getDefaultSearchDates(), []);
+
+  const [selectedType, setSelectedType] = useState(typeFilter || "All");
+  const [currentPerPage, setCurrentPerPage] = useState(String(perPage));
+  const [currentPickupDate, setCurrentPickupDate] = useState(
+    pickupDate || smartDefaults.pickupDate,
+  );
+  const [currentReturnDate, setCurrentReturnDate] = useState(
+    returnDate || smartDefaults.returnDate,
+  );
+  const [currentPickupTime, setCurrentPickupTime] = useState(
+    pickupTime || smartDefaults.pickupTime,
+  );
+  const [currentReturnTime, setCurrentReturnTime] = useState(
+    returnTime || smartDefaults.returnTime,
+  );
 
   useEffect(() => {
-    setCurrentPickupDate(pickupDate);
-  }, [pickupDate]);
+    setSelectedType(typeFilter || "All");
+    setCurrentPerPage(String(perPage));
+    setCurrentPickupDate(pickupDate || smartDefaults.pickupDate);
+    setCurrentReturnDate(returnDate || smartDefaults.returnDate);
+    setCurrentPickupTime(pickupTime || smartDefaults.pickupTime);
+    setCurrentReturnTime(returnTime || smartDefaults.returnTime);
+  }, [
+    typeFilter,
+    perPage,
+    pickupDate,
+    returnDate,
+    pickupTime,
+    returnTime,
+    smartDefaults.pickupDate,
+    smartDefaults.returnDate,
+    smartDefaults.pickupTime,
+    smartDefaults.returnTime,
+  ]);
 
-  useEffect(() => {
-    setCurrentReturnDate(returnDate);
-  }, [returnDate]);
+  const duration = useMemo(
+    () =>
+      calculateRentalDuration(
+        currentPickupDate,
+        currentPickupTime,
+        currentReturnDate,
+        currentReturnTime,
+      ),
+    [currentPickupDate, currentPickupTime, currentReturnDate, currentReturnTime],
+  );
 
-  useEffect(() => {
-    setCurrentPickupTime(pickupTime);
-  }, [pickupTime]);
+  const pushParams = (overrides: Record<string, string>) => {
+    const params = new URLSearchParams();
+    const hasExplicitDates =
+      Object.prototype.hasOwnProperty.call(overrides, "pickup_date") ||
+      Object.prototype.hasOwnProperty.call(overrides, "return_date") ||
+      Boolean(pickupDate && returnDate);
 
-  useEffect(() => {
-    setCurrentReturnTime(returnTime);
-  }, [returnTime]);
+    const next = {
+      type: selectedType,
+      per_page: currentPerPage,
+      pickup_date: hasExplicitDates ? currentPickupDate : "",
+      return_date: hasExplicitDates ? currentReturnDate : "",
+      pickup_time: hasExplicitDates && currentPickupDate ? currentPickupTime : "",
+      return_time: hasExplicitDates && currentReturnDate ? currentReturnTime : "",
+      ...overrides,
+    };
 
-  const updateParam = (key: string, value: string) => {
-    const params = new URLSearchParams(window.location.search);
-    if (value && value !== "All") {
-      params.set(key, value.trim());
-    } else {
-      params.delete(key);
-    }
-    params.delete("page");
+    if (next.type && next.type !== "All") params.set("type", next.type);
+    if (next.per_page && next.per_page !== "all") params.set("per_page", next.per_page);
+    if (next.pickup_date) params.set("pickup_date", next.pickup_date);
+    if (next.return_date) params.set("return_date", next.return_date);
+    if (next.pickup_date && next.pickup_time) params.set("pickup_time", next.pickup_time);
+    if (next.return_date && next.return_time) params.set("return_time", next.return_time);
+
     const qs = params.toString();
     startTransition(() => {
       router.push(qs ? `/user/cars?${qs}` : "/user/cars", { scroll: false });
     });
   };
 
-  const applyFormFilters = (form: HTMLFormElement) => {
-    const formData = new FormData(form);
-    const params = new URLSearchParams(window.location.search);
-    for (const [key, value] of formData.entries()) {
-      if (typeof value === "string") {
-        const trimmed = value.trim();
-        if (trimmed && trimmed !== "All") {
-          params.set(key, trimmed);
-        } else {
-          params.delete(key);
-        }
-      }
-    }
-    params.delete("page");
-    const qs = params.toString();
-    startTransition(() => {
-      router.push(qs ? `/user/cars?${qs}` : "/user/cars", { scroll: false });
-    });
-  };
-
-  const handleFieldChange = (event: React.ChangeEvent<HTMLFormElement>) => {
-    const target = event.target as HTMLElement;
-    if (target.tagName === "SELECT" || target.getAttribute("type") === "date") {
-      applyFormFilters(event.currentTarget);
-    }
-  };
-
-  const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    applyFormFilters(e.currentTarget);
-  };
-
-  const handleQuickChip = (key: string, value: string) => {
-    const params = new URLSearchParams(window.location.search);
-    if (value === "All") {
-      params.delete(key);
-    } else {
-      params.set(key, value);
-    }
-    params.delete("page");
-    startTransition(() => {
-      router.push(`/user/cars?${params.toString()}`, { scroll: false });
+    if (duration && !duration.valid) return;
+    pushParams({
+      pickup_date: currentPickupDate,
+      return_date: currentReturnDate,
+      pickup_time: currentPickupTime,
+      return_time: currentReturnTime,
     });
   };
 
-  const quickTypes = ["All", "SUV", "Sedan", "Van", "MPV"];
+  const hasActiveFilters = Boolean(typeFilter !== "All" || pickupDate || returnDate);
 
   return (
-    <div className="mb-6 space-y-4">
-      {/* 1. MOBILE-ONLY SEARCH PILL BAR (< 768px) */}
-      <div className="md:hidden space-y-3">
-        <MobileSearchPill
-          onClick={() => setSearchSheetOpen(true)}
-          placeholder={search || "Filter destination, model, dates..."}
-        />
+    <div className="mb-6 space-y-5">
+      {/* 1. SCREEN 1 HERO BANNER CARD + 3-BADGE TRUST STRIP (Mobile & Desktop) */}
+      <ExploreHeroBanner
+        totalFleetCount={totalFleetCount}
+        featuredCar={featuredCar}
+        onOpenMobileSearch={() => setSearchSheetOpen(true)}
+        desktopSearchTargetId="book-now-search"
+      />
 
-        {/* Sticky Horizontally Scrollable Filter Chips Strip */}
-        <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1">
-          {quickTypes.map((type) => {
-            const isActive = (type === "All" && typeFilter === "All") || typeFilter === type;
-            return (
-              <button
-                key={type}
-                type="button"
-                onClick={() => handleQuickChip("type", type)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold transition-all min-h-[44px] cursor-pointer",
-                  isActive
-                    ? "bg-[#ffcc00] text-black shadow-xs font-black"
-                    : "border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <span>{type === "All" ? "All Cars" : type}</span>
-                {isActive && <Check className="size-3.5 stroke-[3]" />}
-              </button>
-            );
-          })}
+      {/* 2. OUR FLEET HORIZONTAL CATEGORY STRIP (All Cars, Hatchback, Sedan, MPV, SUV, Van, Pickup) */}
+      <OurFleetCategoryStrip
+        categories={fleetTiles}
+        selectedType={typeFilter}
+        onSelectCategory={(val) => {
+          setSelectedType(val);
+          pushParams({ type: val });
+        }}
+        viewAllHref="/user/cars"
+      />
 
-          {/* Quick Available Filter */}
-          <button
-            type="button"
-            onClick={() => handleQuickChip("status", statusFilter === "Available" ? "All" : "Available")}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold transition-all min-h-[44px] cursor-pointer",
-              statusFilter === "Available"
-                ? "bg-[#ffcc00] text-black shadow-xs font-black"
-                : "border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            <span>Available Now</span>
-          </button>
-
-          {/* Clear Filters Chip if any active */}
-          {(search || typeFilter !== "All" || branchFilter !== "All" || statusFilter !== "All" || pickupDate || returnDate || pickupTime || returnTime) && (
-            <Link
-              href="/user/cars"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-500 hover:bg-rose-500/20 transition-all min-h-[44px]"
-            >
-              <RotateCcw className="size-3.5" />
-              <span>Reset</span>
-            </Link>
-          )}
-        </div>
-      </div>
-
-      {/* 2. DESKTOP HEADER & SEARCH BAR (Hidden on Mobile) */}
-      <div className="hidden md:flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground flex items-center gap-1.5">
-            <span>Vehicle</span>
-            <span className="text-[#ffcc00]">Gallery</span>
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Browse our fleet and check availability.
-          </p>
-        </div>
-
-        {/* Search Bar - Top Right */}
-        <form onSubmit={handleFormSubmit} className="w-full sm:w-72 md:w-80">
-          {typeFilter !== "All" && <input type="hidden" name="type" value={typeFilter} />}
-          {branchFilter !== "All" && <input type="hidden" name="branch" value={branchFilter} />}
-          {statusFilter !== "All" && <input type="hidden" name="status" value={statusFilter} />}
-          {perPage !== 12 && <input type="hidden" name="per_page" value={perPage} />}
-          {pickupDate && <input type="hidden" name="pickup_date" value={pickupDate} />}
-          {returnDate && <input type="hidden" name="return_date" value={returnDate} />}
-          {pickupTime && <input type="hidden" name="pickup_time" value={pickupTime} />}
-          {returnTime && <input type="hidden" name="return_time" value={returnTime} />}
-
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              name="search"
-              defaultValue={search}
-              placeholder="Search brand, model, type..."
-              className={cn(CONTROL_CLASS, "pl-9 text-xs")}
-            />
-          </div>
-        </form>
-      </div>
-
-      {/* 3. MAIN FILTER CARD (Desktop & Tablet) */}
+      {/* 3. DESKTOP TWO-STEP "SEARCH & BOOK FLEET" FORM */}
       <form
-        id={formId}
-        onSubmit={handleFormSubmit}
-        onChange={handleFieldChange}
+        id="book-now-search"
+        onSubmit={handleSearchSubmit}
         className={cn(
-          "hidden md:block rounded-2xl border border-border bg-card/90 p-4 sm:p-5 shadow-xs transition-opacity duration-200",
+          "hidden md:block rounded-3xl border border-border bg-card/95 p-5 shadow-xs space-y-4 transition-opacity duration-200",
           isPending && "opacity-60 pointer-events-none",
         )}
       >
-        {search && <input type="hidden" name="search" value={search} />}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-3.5 sm:mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
           <div>
-            <label className={LABEL_CLASS}>
-              <Car className="size-3.5 text-[#ffcc00]" />
-              <span>Filter by Type</span>
-            </label>
-            <select name="type" defaultValue={typeFilter} className={CONTROL_CLASS}>
-              <option value="All">All Types</option>
-              {availableTypes.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
+            <h2 className="text-base font-black text-foreground flex items-center gap-2">
+              <Search className="size-4 text-[#ffcc00]" />
+              <span>Search &amp; Book Fleet</span>
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Find available vehicles by type, dates, and time.
+            </p>
           </div>
 
-          <div>
-            <label className={LABEL_CLASS}>
-              <MapPin className="size-3.5 text-[#ffcc00]" />
-              <span>Filter by Branch</span>
-            </label>
-            <select name="branch" defaultValue={branchFilter} className={CONTROL_CLASS}>
-              <option value="All">All Branches</option>
-              {branches.map((b) => (
-                <option key={b.id} value={String(b.id)}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+          <div className="flex items-center gap-2">
+            {hasActiveFilters && (
+              <Link
+                href="/user/cars"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-bold text-muted-foreground hover:text-foreground hover:border-[#ffcc00]"
+              >
+                <RotateCcw className="size-3.5" />
+                <span>Reset</span>
+              </Link>
+            )}
+          </div>
+        </div>
+
+        {/* STEP 1 – SELECT VEHICLE TYPE (Compact Quick-Tap Pills) */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-muted-foreground">
+            <Car className="size-3.5 text-[#ffcc00]" />
+            <span>STEP 1 – SELECT VEHICLE TYPE</span>
           </div>
 
-          <div>
-            <label className={LABEL_CLASS}>
-              <Tag className="size-3.5 text-[#ffcc00]" />
-              <span>Filter by Status</span>
-            </label>
-            <select name="status" defaultValue={statusFilter} className={CONTROL_CLASS}>
-              <option value="All">All Status</option>
-              <option value="Available">Available</option>
-              <option value="Active">Active (Rented)</option>
-            </select>
+          <div className="flex flex-wrap gap-2">
+            {categoryOptions.map((cat) => {
+              const isSelected = selectedType.toLowerCase() === cat.value.toLowerCase();
+              return (
+                <button
+                  key={cat.value}
+                  type="button"
+                  onClick={() => {
+                    setSelectedType(cat.value);
+                    pushParams({ type: cat.value });
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition-all cursor-pointer",
+                    isSelected
+                      ? "bg-[#ffcc00] text-black font-black border-[#ffcc00] shadow-xs"
+                      : "border-border bg-background/70 text-foreground font-semibold hover:border-[#ffcc00]/60",
+                  )}
+                >
+                  <span>
+                    {cat.value === "All" ? cat.label : `${cat.label} • ${cat.seatsLabel}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* STEP 2 – SELECT RENTAL DATE & TIME */}
+        <div className="space-y-3 border-t border-border/60 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-muted-foreground">
+              <CalendarDays className="size-3.5 text-[#ffcc00]" />
+              <span>STEP 2 – SELECT RENTAL DATE &amp; TIME</span>
+            </div>
+
+            {duration && (
+              <div
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold",
+                  duration.valid
+                    ? "border-[#ffcc00]/50 bg-[#ffcc00]/15 text-foreground"
+                    : "border-rose-500/40 bg-rose-500/10 text-rose-500",
+                )}
+              >
+                <Clock className="size-3.5 text-[#ffcc00] shrink-0" />
+                <span>
+                  {duration.valid
+                    ? `Total Duration: ${duration.label}`
+                    : duration.error}
+                </span>
+                {duration.valid && duration.tierLabel && (
+                  <span className="rounded-full bg-[#ffcc00] px-2 py-0.5 text-[10px] font-black text-black">
+                    {duration.tierLabel}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
-          <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end">
+            <div>
+              <label className={LABEL_CLASS}>
+                <CalendarDays className="size-3.5 text-[#ffcc00]" />
+                <span>Pick-Up Date</span>
+              </label>
+              <DatePicker
+                value={currentPickupDate}
+                onChange={(val) => {
+                  setCurrentPickupDate(val);
+                  if (val && (!currentReturnDate || currentReturnDate <= val)) {
+                    setCurrentReturnDate(addDays(val, 1));
+                  }
+                }}
+                placeholder="Select pickup date"
+              />
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>
+                <Clock className="size-3.5 text-[#ffcc00]" />
+                <span>Pick-Up Time</span>
+              </label>
+              <TimePicker
+                value={currentPickupTime}
+                onChange={setCurrentPickupTime}
+                placeholder="Select pickup time"
+              />
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>
+                <CalendarDays className="size-3.5 text-[#ffcc00]" />
+                <span>Return Date</span>
+              </label>
+              <DatePicker
+                value={currentReturnDate}
+                onChange={setCurrentReturnDate}
+                minDate={currentPickupDate}
+                placeholder="Select return date"
+              />
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>
+                <Clock className="size-3.5 text-[#ffcc00]" />
+                <span>Return Time</span>
+              </label>
+              <TimePicker
+                value={currentReturnTime}
+                onChange={setCurrentReturnTime}
+                placeholder="Select return time"
+              />
+            </div>
+
+            <div>
+              <button
+                type="submit"
+                disabled={Boolean(duration && !duration.valid)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#ffcc00] px-4 text-xs font-black text-black shadow-md transition-all hover:bg-[#ffd633] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+              >
+                <Search className="size-4 stroke-[2.5]" />
+                <span>Search Available Vehicles</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Display Units Option */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+          <div className="w-full sm:w-56">
             <label className={LABEL_CLASS}>
               <SlidersHorizontal className="size-3.5 text-[#ffcc00]" />
-              <span>Cars per Page</span>
+              <span>Display Units</span>
             </label>
-            <select name="per_page" defaultValue={String(perPage)} className={CONTROL_CLASS}>
-              <option value="6">6 per page</option>
+            <select
+              value={currentPerPage}
+              onChange={(e) => {
+                setCurrentPerPage(e.target.value);
+                pushParams({ per_page: e.target.value });
+              }}
+              className={CONTROL_CLASS}
+            >
+              <option value="all">All Vehicles ({totalFleetCount})</option>
               <option value="12">12 per page</option>
               <option value="24">24 per page</option>
               <option value="48">48 per page</option>
@@ -309,83 +376,7 @@ export function UserCarsFilter({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4 items-end mb-4">
-          <div>
-            <label className={LABEL_CLASS}>
-              <CalendarDays className="size-3.5 text-[#ffcc00]" />
-              <span>Pickup Date</span>
-            </label>
-            <DatePicker
-              name="pickup_date"
-              value={currentPickupDate}
-              onChange={(val) => {
-                setCurrentPickupDate(val);
-                updateParam("pickup_date", val);
-              }}
-              placeholder="dd/mm/yyyy"
-            />
-          </div>
-
-          <div>
-            <label className={LABEL_CLASS}>
-              <Clock className="size-3.5 text-[#ffcc00]" />
-              <span>Pickup Time</span>
-            </label>
-            <TimePicker
-              name="pickup_time"
-              value={currentPickupTime}
-              onChange={(val) => {
-                setCurrentPickupTime(val);
-                updateParam("pickup_time", val);
-              }}
-              placeholder="Select time"
-            />
-          </div>
-
-          <div>
-            <label className={LABEL_CLASS}>
-              <CalendarDays className="size-3.5 text-[#ffcc00]" />
-              <span>Return Date</span>
-            </label>
-            <DatePicker
-              name="return_date"
-              value={currentReturnDate}
-              onChange={(val) => {
-                setCurrentReturnDate(val);
-                updateParam("return_date", val);
-              }}
-              placeholder="dd/mm/yyyy"
-              minDate={currentPickupDate}
-            />
-          </div>
-
-          <div>
-            <label className={LABEL_CLASS}>
-              <Clock className="size-3.5 text-[#ffcc00]" />
-              <span>Return Time</span>
-            </label>
-            <TimePicker
-              name="return_time"
-              value={currentReturnTime}
-              onChange={(val) => {
-                setCurrentReturnTime(val);
-                updateParam("return_time", val);
-              }}
-              placeholder="Select time"
-            />
-          </div>
-
-          <div>
-            <Link
-              href="/user/cars"
-              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition hover:border-[#ffcc00] hover:text-foreground hover:bg-muted/40 shadow-xs"
-            >
-              <RotateCcw className="size-3.5" />
-              <span>Reset Filters</span>
-            </Link>
-          </div>
-        </div>
-
+        {/* Footer Count Summary */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-4">
             <span className="flex items-center gap-1.5">
@@ -398,7 +389,7 @@ export function UserCarsFilter({
             </span>
           </div>
 
-          {(search || typeFilter !== "All" || branchFilter !== "All" || statusFilter !== "All" || pickupDate || returnDate || pickupTime || returnTime) && (
+          {hasActiveFilters && (
             <span className="text-[11px] text-[#ffcc00] font-semibold">
               Filters active
             </span>
@@ -410,13 +401,13 @@ export function UserCarsFilter({
       <MobileSearchSheet
         open={searchSheetOpen}
         onOpenChange={setSearchSheetOpen}
-        initialSearch={search}
         initialType={typeFilter}
-        initialLocation={branchFilter}
         initialPickupDate={pickupDate}
         initialReturnDate={returnDate}
         initialPickupTime={pickupTime}
         initialReturnTime={returnTime}
+        vehicleTypes={categoryOptions}
+        targetPath="/user/cars"
       />
     </div>
   );

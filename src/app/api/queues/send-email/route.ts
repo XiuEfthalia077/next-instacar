@@ -92,12 +92,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!payload.data || typeof payload.data !== "object") {
+      payload.data = {};
+    }
+
     console.info(
       `[QStash Worker] Processing job: "${payload.type}" for recipient: "${payload.email}"`,
     );
 
     // 3. Execute Transactional Email
-    const result = await executeEmailJob(payload);
+    let result: Awaited<ReturnType<typeof executeEmailJob>>;
+    try {
+      result = await executeEmailJob(payload);
+    } catch (jobErr) {
+      const msg = jobErr instanceof Error ? jobErr.message : String(jobErr);
+      if (msg.startsWith("Unknown email job type:") || msg.includes("requires ")) {
+        return NextResponse.json({ error: `Bad Request: ${msg}` }, { status: 400 });
+      }
+      throw jobErr;
+    }
 
     if (!result.ok) {
       console.error(

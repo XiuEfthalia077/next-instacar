@@ -65,7 +65,15 @@ export function ContactSection() {
                 </div>
                 <div>
                   <h6 className="text-xs font-bold text-foreground">Phone &amp; WhatsApp Support</h6>
-                  <span className="text-sm font-semibold text-muted-foreground">+63 (917) 000-0000</span>
+                  <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-muted-foreground">
+                    <a href="tel:09915907335" className="hover:text-foreground transition-colors">
+                      0991 590 7335
+                    </a>
+                    <span>/</span>
+                    <a href="tel:09175540394" className="hover:text-foreground transition-colors">
+                      0917 554 0394
+                    </a>
+                  </div>
                 </div>
               </div>
 

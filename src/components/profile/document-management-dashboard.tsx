@@ -4,18 +4,25 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Eye,
   FileText,
   History,
+  Lock,
   Phone,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   UploadCloud,
 } from "lucide-react";
 import * as React from "react";
 
 import { FileUploadDropzone } from "@/components/common/file-upload-dropzone";
+import { FileViewModal } from "@/components/common/file-view-modal";
 import { LoadingButton } from "@/components/common/loading-button";
-import { reuploadUserDocumentAction } from "@/lib/actions/profile";
+import {
+  deleteUserDocumentAction,
+  reuploadUserDocumentAction,
+} from "@/lib/actions/profile";
 import type {
   AccountVerificationStatus,
   DocumentReviewStatus,
@@ -34,7 +41,9 @@ type DocumentSlotConfig = {
 type DocumentManagementDashboardProps = {
   accountStatus: AccountVerificationStatus;
   idVerified: boolean;
+  accountVerificationRemarks?: string | null;
   revisions: UserDocumentRevision[];
+  signedUrls?: Record<string, string>;
   legacyUrls: {
     primary_id?: string | null;
     secondary_id?: string | null;
@@ -91,11 +100,19 @@ function StatusPill({ status }: { status: DocumentReviewStatus | "MISSING" }) {
 export function DocumentManagementDashboard({
   accountStatus,
   idVerified,
+  accountVerificationRemarks,
   revisions,
+  signedUrls = {},
   legacyUrls,
   returnTo = "/user/profile",
 }: DocumentManagementDashboardProps) {
   const [openUploadFor, setOpenUploadFor] = React.useState<UserDocumentType | null>(null);
+  const [confirmDeleteFor, setConfirmDeleteFor] = React.useState<UserDocumentType | null>(null);
+  const [previewDoc, setPreviewDoc] = React.useState<{
+    title: string;
+    url: string;
+    fileName?: string;
+  } | null>(null);
 
   const isApproved = accountStatus === "APPROVED" || idVerified;
 
@@ -153,19 +170,30 @@ export function DocumentManagementDashboard({
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm sm:text-base font-black text-foreground">
-                  Pending Verification
+                  {accountStatus === "REJECTED" ? "Verification Action Required" : "PENDING VERIFICATION"}
                 </h3>
                 <span className="rounded-full border border-amber-500/40 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-900 dark:text-amber-300">
                   {accountStatus === "REJECTED" ? "Action Required" : "Pending Review"}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
-                Your account registration and verification documents have been successfully submitted and are now pending review by InstaCar. For faster account verification, please contact us:
+                Your account registration and verification documents have been successfully submitted and are now pending review by InstaCar.
               </p>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                For faster account verification and approval, we highly recommend contacting our admin or staff to follow up on your account submission.
+              </p>
+              {accountStatus === "REJECTED" && accountVerificationRemarks ? (
+                <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-foreground">
+                  <span className="font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300 text-[10px] block">
+                    Admin Remarks
+                  </span>
+                  <span>{accountVerificationRemarks}</span>
+                </div>
+              ) : null}
               <div className="pt-1 flex flex-wrap items-center gap-2 text-xs font-extrabold text-amber-900 dark:text-[#ffcc00]">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-background/80 px-2.5 py-1">
                   <Phone className="size-3.5" />
-                  0991 590 7335 / 0917 554 0394
+                  Contact Numbers: 0991 590 7335 / 0917 554 0394
                 </span>
               </div>
             </div>
@@ -180,8 +208,8 @@ export function DocumentManagementDashboard({
             .filter((r) => r.doc_type === slot.type)
             .sort((a, b) => b.version - a.version);
 
-          const current = docRevs.find((r) => r.is_current) ?? docRevs[0] ?? null;
-          const history = current ? docRevs.filter((r) => r.id !== current.id) : [];
+          const current = docRevs.find((r) => r.is_current) ?? null;
+          const history = current ? docRevs.filter((r) => r.id !== current.id) : docRevs;
 
           const effectiveStatus: DocumentReviewStatus | "MISSING" = current
             ? current.status
@@ -191,12 +219,18 @@ export function DocumentManagementDashboard({
                 : "PENDING_REVIEW"
               : "MISSING";
 
+          const effectiveFilePath = current?.file_path || slot.legacyUrl || null;
+          const effectiveViewUrl = effectiveFilePath ? signedUrls[effectiveFilePath] ?? null : null;
+
           const effectiveFileName =
             current?.file_name ||
             (slot.legacyUrl ? slot.legacyUrl.split("/").pop() : null);
 
           const isUploadingThis = openUploadFor === slot.type || effectiveStatus === "MISSING";
           const isRejected = effectiveStatus === "REJECTED";
+          const canDelete =
+            effectiveStatus === "PENDING_REVIEW" || effectiveStatus === "REJECTED";
+          const isConfirmingDelete = confirmDeleteFor === slot.type;
 
           return (
             <div
@@ -222,7 +256,11 @@ export function DocumentManagementDashboard({
                     {effectiveFileName ? (
                       <p className="mt-1 text-[11px] font-medium text-muted-foreground truncate">
                         File: <span className="font-semibold text-foreground">{effectiveFileName}</span>
-                        {current?.uploaded_at ? ` • Uploaded: ${formatTimestamp(current.uploaded_at)}` : ""}
+                        {" • "}
+                        Upload Date:{" "}
+                        <span className="font-semibold text-foreground">
+                          {current?.uploaded_at ? formatTimestamp(current.uploaded_at) : "On file"}
+                        </span>
                         {current ? ` (v${current.version})` : ""}
                       </p>
                     ) : null}
@@ -233,18 +271,20 @@ export function DocumentManagementDashboard({
               </div>
 
               {/* Admin Rejection Remarks Callout */}
-              {isRejected && current?.admin_remarks ? (
+              {isRejected ? (
                 <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs">
                   <p className="font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300 text-[10px]">
-                    Admin Remark
+                    Admin Remarks
                   </p>
                   <p className="mt-0.5 font-semibold text-foreground leading-relaxed">
-                    {current.admin_remarks}
+                    {current?.admin_remarks ||
+                      accountVerificationRemarks ||
+                      "This document was rejected. Please delete or re-upload a clearer, valid copy."}
                   </p>
                 </div>
               ) : null}
 
-              {/* Action Button / Inline Re-upload Form */}
+              {/* Action Buttons / Inline Re-upload Form */}
               {isUploadingThis ? (
                 <form
                   action={reuploadUserDocumentAction}
@@ -281,19 +321,84 @@ export function DocumentManagementDashboard({
                 </form>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setOpenUploadFor(slot.type)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition cursor-pointer",
-                      isRejected
-                        ? "w-full sm:w-auto justify-center bg-[#ffcc00] text-black shadow-xs hover:bg-[#ffd633]"
-                        : "border border-border bg-background text-foreground hover:border-[#ffcc00] hover:text-[#b38a00] dark:hover:text-[#ffcc00]",
-                    )}
-                  >
-                    <RefreshCw className="size-3.5" />
-                    Replace / Re-upload
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {effectiveViewUrl ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewDoc({
+                            title: slot.title,
+                            url: effectiveViewUrl,
+                            fileName: effectiveFileName ?? undefined,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-bold text-foreground hover:border-[#ffcc00] hover:text-[#b38a00] dark:hover:text-[#ffcc00] transition cursor-pointer"
+                      >
+                        <Eye className="size-3.5" />
+                        View Document
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeleteFor(null);
+                        setOpenUploadFor(slot.type);
+                      }}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition cursor-pointer",
+                        isRejected
+                          ? "bg-[#ffcc00] text-black shadow-xs hover:bg-[#ffd633]"
+                          : "border border-border bg-background text-foreground hover:border-[#ffcc00] hover:text-[#b38a00] dark:hover:text-[#ffcc00]",
+                      )}
+                    >
+                      <RefreshCw className="size-3.5" />
+                      Replace / Re-upload
+                    </button>
+                  </div>
+
+                  {canDelete ? (
+                    isConfirmingDelete ? (
+                      <form action={deleteUserDocumentAction} className="flex items-center gap-1.5">
+                        <input type="hidden" name="doc_type" value={slot.type} />
+                        <input type="hidden" name="return_to" value={returnTo} />
+                        <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                          Remove file?
+                        </span>
+                        <LoadingButton
+                          type="submit"
+                          variant="destructive"
+                          className="h-8 rounded-lg px-3 text-xs font-bold"
+                        >
+                          Confirm Delete
+                        </LoadingButton>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteFor(null)}
+                          className="h-8 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteFor(slot.type)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                      >
+                        <Trash2 className="size-3.5" />
+                        Delete
+                      </button>
+                    )
+                  ) : (
+                    <span
+                      title="Approved documents are protected and cannot be deleted."
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                    >
+                      <Lock className="size-3" />
+                      Verified &amp; Protected
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -305,27 +410,48 @@ export function DocumentManagementDashboard({
                     Revision History ({history.length} previous version{history.length > 1 ? "s" : ""})
                   </summary>
                   <div className="mt-2.5 space-y-2 border-t border-border/60 pt-2.5">
-                    {history.map((rev) => (
-                      <div
-                        key={rev.id}
-                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border/60 bg-card/80 px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-bold text-foreground truncate">
-                            v{rev.version} — {rev.file_name}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            Uploaded: {formatTimestamp(rev.uploaded_at)}
-                          </p>
-                          {rev.admin_remarks ? (
-                            <p className="mt-1 text-[11px] font-medium text-rose-700 dark:text-rose-300">
-                              Remark: {rev.admin_remarks}
+                    {history.map((rev) => {
+                      const revUrl = signedUrls[rev.file_path];
+                      return (
+                        <div
+                          key={rev.id}
+                          className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border/60 bg-card/80 px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-foreground truncate">
+                              v{rev.version} — {rev.file_name}
                             </p>
-                          ) : null}
+                            <p className="text-[11px] text-muted-foreground">
+                              Uploaded: {formatTimestamp(rev.uploaded_at)}
+                            </p>
+                            {rev.admin_remarks ? (
+                              <p className="mt-1 text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                                Remark: {rev.admin_remarks}
+                              </p>
+                            ) : null}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {revUrl ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewDoc({
+                                    title: `${slot.title} (v${rev.version})`,
+                                    url: revUrl,
+                                    fileName: rev.file_name,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-bold text-foreground hover:border-[#ffcc00] cursor-pointer"
+                              >
+                                <Eye className="size-3" />
+                                View
+                              </button>
+                            ) : null}
+                            <StatusPill status={rev.status} />
+                          </div>
                         </div>
-                        <StatusPill status={rev.status} />
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </details>
               ) : null}
@@ -333,6 +459,16 @@ export function DocumentManagementDashboard({
           );
         })}
       </div>
+
+      <FileViewModal
+        open={Boolean(previewDoc)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewDoc(null);
+        }}
+        title={previewDoc?.title ?? "Document Preview"}
+        fileUrl={previewDoc?.url ?? null}
+        fileName={previewDoc?.fileName}
+      />
     </div>
   );
 }

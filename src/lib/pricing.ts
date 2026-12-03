@@ -71,11 +71,11 @@ export function calculatePriceByHours(
   if (h <= 24) return Number(p24);
 
   const days = Math.floor(h / 24);
-  const extraHours = h - days * 24;
+  const extraHours = Math.round((h - days * 24) * 100) / 100;
   let basePrice = days * Number(p24);
 
   if (extraHours > 0) {
-    if (extraHours <= 6) basePrice += Number(ext1_6);
+    if (extraHours <= 6) basePrice += extraHours * Number(ext1_6);
     else if (extraHours <= 10) basePrice += Number(ext7_10) > 0 ? Number(ext7_10) : Number(p10);
     else if (extraHours <= 12) basePrice += Number(ext11_12) > 0 ? Number(ext11_12) : Number(p12);
     else basePrice += Number(ext13_24) > 0 ? Number(ext13_24) : Number(p24);
@@ -121,45 +121,56 @@ export function getRateBreakdown(
   discount = 0,
   downPayment = 0,
 ) {
-  const totalHours = Math.ceil(hours);
+  const h = Math.round(hours * 100) / 100;
   const p10 = Number(car.price_10_hours ?? 0);
   const p12 = Number(car.price_12_hours ?? 0);
   const p24 = Number(car.price_24_hours ?? 0);
+  const perHourExt = Number(car.ext_price_1_6 ?? 0);
 
   let basePrice = 0;
   let rateType = "";
 
-  if (totalHours <= 10) {
+  if (h <= 10) {
     basePrice = p10;
-    rateType = "10-Hour Tier Tariff";
-  } else if (totalHours <= 12) {
+    rateType = "10-Hour Rate";
+  } else if (h <= 12) {
     basePrice = p12;
-    rateType = "12-Hour Tier Tariff";
-  } else if (totalHours <= 24) {
+    rateType = "12-Hour Rate";
+  } else if (h <= 24) {
     basePrice = p24;
-    rateType = "24-Hour (Full Day) Tier Tariff";
+    rateType = "24-Hour (Full Day) Rate";
   } else {
-    const days = Math.floor(totalHours / 24);
-    const extraHours = totalHours % 24;
+    const days = Math.floor(h / 24);
+    const extraHours = Math.round((h - days * 24) * 100) / 100;
     basePrice = days * p24;
-    rateType = `${days} Day(s) Rate (₱${p24.toFixed(2)}/day)`;
+    rateType = `${days} Day(s) @ 24H Rate (₱${p24.toFixed(2)}/day)`;
 
     if (extraHours > 0) {
       let extensionFee = 0;
-      if (extraHours <= 6) extensionFee = Number(car.ext_price_1_6 ?? 0);
-      else if (extraHours <= 10) extensionFee = Number(car.ext_price_7_10 ?? 0) > 0 ? Number(car.ext_price_7_10) : p10;
-      else if (extraHours <= 12) extensionFee = Number(car.ext_price_11_12 ?? 0) > 0 ? Number(car.ext_price_11_12) : p12;
-      else extensionFee = Number(car.ext_price_13_24 ?? 0) > 0 ? Number(car.ext_price_13_24) : p24;
+      let extLabel = "";
+      if (extraHours <= 6) {
+        extensionFee = Math.round(extraHours * perHourExt * 100) / 100;
+        extLabel = `${extraHours} hr(s) @ ₱${perHourExt.toFixed(2)}/hr`;
+      } else if (extraHours <= 10) {
+        extensionFee = Number(car.ext_price_7_10 ?? 0) > 0 ? Number(car.ext_price_7_10) : p10;
+        extLabel = `${extraHours} hr(s) ext. (10H Rate: ₱${extensionFee.toFixed(2)})`;
+      } else if (extraHours <= 12) {
+        extensionFee = Number(car.ext_price_11_12 ?? 0) > 0 ? Number(car.ext_price_11_12) : p12;
+        extLabel = `${extraHours} hr(s) ext. (12H Rate: ₱${extensionFee.toFixed(2)})`;
+      } else {
+        extensionFee = Number(car.ext_price_13_24 ?? 0) > 0 ? Number(car.ext_price_13_24) : p24;
+        extLabel = `${extraHours} hr(s) ext. (24H Rate: ₱${extensionFee.toFixed(2)})`;
+      }
 
       basePrice += extensionFee;
-      rateType += ` + ${extraHours} hr(s) extension (₱${extensionFee.toFixed(2)})`;
+      rateType += ` + ${extLabel}`;
     }
   }
 
   const remainingBalance = Math.max(0, basePrice - discount - downPayment);
 
   return {
-    duration_hours: totalHours,
+    duration_hours: h,
     rate_type: rateType,
     base_rate: Math.round(basePrice * 100) / 100,
     discount: Math.round(discount * 100) / 100,

@@ -44,8 +44,8 @@ const STAGES = [
     key: "Pending",
     label: "Pending Verification",
     short: "Pending",
-    desc: "Identity documents and down payment receipt are being verified by our reservations dispatch team.",
-    nextStep: "Staff will review your submitted Primary ID and payment within 15-30 minutes.",
+    desc: "Your booking details and Proof of Downpayment are currently under review by our staff (Pending Verification).",
+    nextStep: "Staff will verify your booking details and Proof of Downpayment and confirm your booking. For faster confirmation, contact us: 0991 590 7335 / 0917 554 0394.",
     icon: Clock,
   },
   {
@@ -126,7 +126,14 @@ export function TrackStageDialog({
                 </DialogDescription>
               </div>
             </div>
-            <StatusBadge status={booking.status} />
+            <StatusBadge
+              status={booking.status === "Pending" ? "Pending Verification" : booking.status}
+              className={
+                booking.status === "Pending"
+                  ? "border-amber-500/40 bg-amber-500/20 text-amber-950 dark:text-amber-300 dark:bg-amber-500/25 font-black"
+                  : undefined
+              }
+            />
           </div>
         </DialogHeader>
 
@@ -267,7 +274,7 @@ export function TrackStageDialog({
             <span className="font-semibold text-muted-foreground">
               Total Booking Cost:
             </span>
-            <span className="text-base font-extrabold text-[#ffcc00]">
+            <span className="text-base font-extrabold text-[#b38a00] dark:text-[#ffcc00]">
               {formatPeso(booking.total_price)}
             </span>
           </div>

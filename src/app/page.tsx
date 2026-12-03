@@ -14,10 +14,10 @@ import { GuestConversionModal } from "@/components/customer/guest-conversion-mod
 import { getSiteStats } from "@/lib/public-stats";
 import { getSupabase, getSession } from "@/lib/auth";
 import { getAdminClient } from "@/lib/supabase-admin";
-import { listBranches, type CarWithOwner } from "@/lib/data/cars";
+import type { CarWithOwner } from "@/lib/data/cars";
 import { ACTIVE_CAR_STATUSES, OPEN_BOOKING_STATUSES } from "@/lib/data/legacy-status";
 import { manilaToday } from "@/lib/datetime";
-import type { BlockedRange } from "@/components/common/availability-calendar";
+import type { BlockedTimeRange } from "@/components/mobile/mobile-search-sheet";
 
 export const metadata: Metadata = {
   title: "InstaCar | Reliable Local Car Rentals — Simple, Fast, Transparent",
@@ -30,9 +30,8 @@ export default async function HomePage() {
   const todayStr = manilaToday();
   const client = getAdminClient() ?? (await getSupabase());
 
-  const [stats, branches, carsRes, bookingsRes, schedulesRes, session] = await Promise.all([
+  const [stats, carsRes, bookingsRes, schedulesRes, session] = await Promise.all([
     getSiteStats(),
-    listBranches(true),
     client
       .from("cars")
       .select(`
@@ -43,7 +42,7 @@ export default async function HomePage() {
       .order("price_24_hours", { ascending: true }),
     client
       .from("bookings")
-      .select("car_id, start_date, end_date, status")
+      .select("car_id, start_date, end_date, pickup_time, return_time, status")
       .in("status", OPEN_BOOKING_STATUSES)
       .gte("end_date", todayStr),
     client
@@ -60,6 +59,8 @@ export default async function HomePage() {
     car_id: number;
     start_date: string | null;
     end_date: string | null;
+    pickup_time: string | null;
+    return_time: string | null;
     status: string;
   }>;
   const activeSchedules = (schedulesRes.data || []) as Array<{
@@ -69,8 +70,8 @@ export default async function HomePage() {
     reason: string;
   }>;
 
-  // Build blocked date ranges per car for the interactive calendar
-  const blockedRangesByCar: Record<number, BlockedRange[]> = {};
+  // Build blocked date ranges per car for the interactive calendar & time-boundary checks
+  const blockedRangesByCar: Record<number, BlockedTimeRange[]> = {};
 
   for (const b of activeBookings) {
     if (!b.start_date || !b.end_date) continue;
@@ -81,6 +82,8 @@ export default async function HomePage() {
       start: b.start_date,
       end: b.end_date,
       reason: "Booked",
+      pickupTime: b.pickup_time,
+      returnTime: b.return_time,
     });
   }
 
@@ -166,13 +169,12 @@ export default async function HomePage() {
 
       <main className="w-full max-w-full overflow-x-hidden pb-24 md:pb-0">
         {/* 1. Hero & Search Widget */}
-        <Hero branches={branches} todayStr={todayStr} totalFleetCount={cars.length} />
+        <Hero todayStr={todayStr} totalFleetCount={cars.length} cars={cars} />
 
         {/* 2. Inspect Schedule & Book Instantly (Moved UP directly under Hero) */}
         <Suspense fallback={<div className="h-96 w-full animate-pulse bg-muted/20" />}>
           <LandingAvailabilitySection
             cars={cars}
-            branches={branches}
             blockedRangesByCar={blockedRangesByCar}
             isLoggedIn={isLoggedIn}
           />

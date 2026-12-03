@@ -15,7 +15,7 @@ export default function ForgotPasswordPage() {
     <AuthFrame variant="forgot">
       <div className="mb-4">
         <h3 className="font-bold text-white text-base">Account Recovery</h3>
-        <p className="text-muted text-xs">
+        <p className="text-muted-foreground text-xs">
           Verify your identity with a 6-digit one-time passcode to safely set a new password.
         </p>
       </div>

@@ -15,7 +15,7 @@ import {
 } from "@/lib/rate-limit";
 import { signUpSchema } from "@/lib/validations";
 import { queueEmail, resolveAppUrl } from "@/lib/queue";
-import { BUCKETS, buildFileName, uploadFile } from "@/lib/storage";
+import { BUCKETS, buildFileName, uploadFile, validateUpload } from "@/lib/storage";
 
 /**
  * The messages below are the ones the legacy PHP app showed.
@@ -28,7 +28,7 @@ const LEGACY_NOT_VERIFIED = "Please verify your email address before logging in.
 const LEGACY_EMAIL_TAKEN = "Email is already registered.";
 const LEGACY_PASSWORD_TOO_SHORT = "Password must be at least 6 characters.";
 const LEGACY_REGISTERED =
-  "Your account registration and verification documents have been successfully submitted and are now pending review by InstaCar. For faster account verification, please contact us: 0991 590 7335 / 0917 554 0394.";
+  "Your account registration and verification documents have been successfully submitted and are now pending review by InstaCar.\nFor faster account verification and approval, we highly recommend contacting our admin or staff to follow up on your account submission.\nContact Numbers: 0991 590 7335 / 0917 554 0394";
 const LEGACY_PASSWORD_RESET =
   "Password updated! You can now log in.";
 const LEGACY_RESET_SENT =
@@ -84,17 +84,22 @@ import { getAdminClient } from "@/lib/supabase-admin";
 async function loadLegacyProfile(
   supabase: Awaited<ReturnType<typeof getSupabase>>,
   authId: string,
-): Promise<{ id: number; role: UserRole } | null> {
+): Promise<{ id: number; role: UserRole; is_verified: boolean; account_status?: string | null } | null> {
   const db = getAdminClient() ?? supabase;
   const { data, error } = await db
     .from("users")
-    .select("id, role")
+    .select("id, role, is_verified, account_status")
     .eq("auth_id", authId)
     .maybeSingle();
 
   if (error || !data) return null;
 
-  return { id: data.id, role: data.role as UserRole };
+  return {
+    id: data.id,
+    role: data.role as UserRole,
+    is_verified: Boolean(data.is_verified),
+    account_status: (data as { account_status?: string | null }).account_status ?? null,
+  };
 }
 
 export async function signInAction(
@@ -190,6 +195,19 @@ export async function signInAction(
     };
   }
 
+  // Enforce strict email verification before allowing login (PDF Section 2)
+  if (!user.email_confirmed_at) {
+    await supabase.auth.signOut();
+    return { error: LEGACY_NOT_VERIFIED };
+  }
+
+  if (!profile.is_verified) {
+    await (getAdminClient() ?? supabase)
+      .from("users")
+      .update({ is_verified: true })
+      .eq("id", profile.id);
+  }
+
   redirect(next || ROLE_HOME[profile.role]);
 }
 
@@ -248,7 +266,19 @@ export async function signUpAction(
     };
   }
 
+  for (const [label, fileObj] of [
+    ["Valid ID 1", validPrimary],
+    ["Valid ID 2", validSecondary],
+    ["Proof of Billing", validBilling],
+  ] as const) {
+    const fileErr = validateUpload(fileObj);
+    if (fileErr) {
+      return { error: `${label}: ${fileErr}` };
+    }
+  }
+
   const supabase = await getSupabase();
+  const appUrl = resolveAppUrl();
 
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -260,7 +290,7 @@ export async function signUpAction(
         terms_accepted: true,
         terms_version: "v1.0",
       },
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/login`,
+      emailRedirectTo: `${appUrl}/auth/callback?next=${encodeURIComponent("/user/profile?tab=documents")}`,
     },
   });
 
@@ -300,6 +330,12 @@ export async function signUpAction(
 
   if (!authUserId) {
     return { error: "Registration error occurred." };
+  }
+
+  // Supabase returns an empty identities array when an email is already registered
+  // and email confirmation is enabled (anti-enumeration behavior).
+  if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+    return { error: LEGACY_EMAIL_TAKEN };
   }
 
   // The legacy `users` row is the source of truth. The database already
@@ -353,20 +389,25 @@ export async function signUpAction(
           fileName: cleanName,
           file: item.fileObj,
         });
-        if (up.ok) {
-          const fullPath = `${folder}/${cleanName}`;
-          userDocUpdates[item.col] = fullPath;
-          revisionRows.push({
-            user_id: profileId,
-            doc_type: item.docType,
-            version: 1,
-            file_path: fullPath,
-            file_name: item.fileObj.name || cleanName,
-            status: "PENDING_REVIEW",
-            admin_remarks: null,
-            is_current: true,
-          });
+        if (!up.ok) {
+          const admin = getAdminClient();
+          if (admin) {
+            await admin.auth.admin.deleteUser(authUserId);
+          }
+          return { error: `Document upload failed: ${up.error}` };
         }
+        const fullPath = `${folder}/${cleanName}`;
+        userDocUpdates[item.col] = fullPath;
+        revisionRows.push({
+          user_id: profileId,
+          doc_type: item.docType,
+          version: 1,
+          file_path: fullPath,
+          file_name: item.fileObj.name || cleanName,
+          status: "PENDING_REVIEW",
+          admin_remarks: null,
+          is_current: true,
+        });
       }
 
       await db.from("users").update(userDocUpdates).eq("id", profileId);
@@ -376,6 +417,7 @@ export async function signUpAction(
     }
   } catch (docErr) {
     console.error("[signUpAction] Verification document upload error:", docErr);
+    return { error: "Failed to upload verification documents. Please try again." };
   }
 
   // Feature A: Queue background welcome email via Upstash QStash
@@ -393,11 +435,9 @@ export async function signUpAction(
     console.error("[signUpAction] Failed to enqueue welcome email:", err);
   }
 
-  // When e-mail confirmation is disabled, send pending user straight to Document Dashboard
-  if (data.session) {
-    redirect(
-      `/user/profile?tab=documents&success=${encodeURIComponent(LEGACY_REGISTERED)}`,
-    );
+  // Never keep an unverified email logged in after registration
+  if (data.session && !data.user?.email_confirmed_at) {
+    await supabase.auth.signOut();
   }
 
   return { success: LEGACY_REGISTERED };
