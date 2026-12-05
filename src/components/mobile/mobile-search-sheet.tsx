@@ -350,11 +350,13 @@ export function ExploreHeroBanner({
     ? [featuredCar.brand, featuredCar.model].filter(Boolean).join(" ") || "InstaCar Fleet"
     : "InstaCar Fleet";
 
-  const scrollToDesktopSearch = () => {
+  const handleBookNowClick = () => {
     const el = document.getElementById(desktopSearchTargetId);
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
     }
+    onOpenMobileSearch();
   };
 
   return (
@@ -383,21 +385,11 @@ export function ExploreHeroBanner({
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              {/* Mobile 1-tap Book Now opens MobileSearchSheet directly */}
+              {/* Book Now scrolls smoothly to inline filter bar when present, falling back to MobileSearchSheet */}
               <button
                 type="button"
-                onClick={onOpenMobileSearch}
-                className="md:hidden inline-flex items-center gap-2 rounded-full bg-[#ffcc00] px-6 py-3 text-sm font-black text-black shadow-lg transition-all hover:bg-[#ffd633] active:scale-[0.98] cursor-pointer"
-              >
-                <Search className="size-4 stroke-[2.5]" />
-                <span>Book Now</span>
-              </button>
-
-              {/* Desktop Book Now scrolls/focuses the 2-step search form */}
-              <button
-                type="button"
-                onClick={scrollToDesktopSearch}
-                className="hidden md:inline-flex items-center gap-2 rounded-full bg-[#ffcc00] px-7 py-3 text-sm font-black text-black shadow-lg transition-all hover:bg-[#ffd633] hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                onClick={handleBookNowClick}
+                className="inline-flex items-center gap-2 rounded-full bg-[#ffcc00] px-6 sm:px-7 py-3 text-sm font-black text-black shadow-lg transition-all hover:bg-[#ffd633] hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
               >
                 <Search className="size-4 stroke-[2.5]" />
                 <span>Book Now</span>
@@ -817,36 +809,32 @@ export function MobileSearchSheet({
 
         {/* Compact Zero-Scroll Body */}
         <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
-          {/* STEP 1 – SELECT VEHICLE TYPE (Compact Quick-Tap Pills) */}
+          {/* STEP 1 – SELECT VEHICLE TYPE */}
           <div className="space-y-2">
             <label className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-muted-foreground">
               <Car className="size-3.5 text-[#ffcc00]" />
               <span>STEP 1 – SELECT VEHICLE TYPE</span>
             </label>
 
-            <div className="flex flex-wrap gap-2">
-              {categoryOptions.map((cat) => {
-                const isSelected = selectedType.toLowerCase() === cat.value.toLowerCase();
-                return (
-                  <button
-                    key={cat.value}
-                    type="button"
-                    onClick={() => setSelectedType(cat.value)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-all cursor-pointer",
-                      isSelected
-                        ? "bg-[#ffcc00] text-black font-black border-[#ffcc00] shadow-xs"
-                        : "border-border bg-background/70 text-foreground font-semibold hover:border-[#ffcc00]/60",
-                    )}
-                  >
-                    <span>
-                      {cat.value === "All"
-                        ? cat.label
-                        : `${cat.label} • ${cat.seatsLabel}`}
-                    </span>
-                  </button>
-                );
-              })}
+            <div>
+              <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                <Car className="size-3.5 text-[#ffcc00]" />
+                <span>Filter by Type</span>
+              </label>
+              <select
+                value={selectedType}
+                onChange={(e) => setSelectedType(e.target.value)}
+                className="h-11 w-full rounded-2xl border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none transition-all duration-200 focus:border-[#ffcc00] focus:ring-1 focus:ring-[#ffcc00]/50 dark:bg-[#121417]"
+              >
+                <option value="All">All Types</option>
+                {categoryOptions
+                  .filter((c) => c.value !== "All")
+                  .map((cat) => (
+                    <option key={cat.value} value={cat.value}>
+                      {cat.label} ({cat.seatsLabel})
+                    </option>
+                  ))}
+              </select>
             </div>
           </div>
 
@@ -942,15 +930,25 @@ export function MobileSearchSheet({
 
         {/* Sticky Action Footer */}
         <div className="border-t border-border bg-card/95 p-3.5 backdrop-blur-md pb-[calc(0.875rem+env(safe-area-inset-bottom))] shrink-0">
-          <Button
-            type="button"
-            disabled={Boolean(duration && !duration.valid)}
-            onClick={handleApply}
-            className="h-11 w-full rounded-2xl bg-[#ffcc00] text-sm font-black text-black shadow-lg hover:bg-[#ffd633] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Search className="size-4 stroke-[2.5]" />
-            <span>Search Available Vehicles</span>
-          </Button>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="col-span-1 flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-3 text-xs font-semibold text-muted-foreground transition hover:border-[#ffcc00] hover:text-foreground hover:bg-muted/40 cursor-pointer"
+            >
+              <RotateCcw className="size-3.5" />
+              <span>Reset Filters</span>
+            </button>
+            <Button
+              type="button"
+              disabled={Boolean(duration && !duration.valid)}
+              onClick={handleApply}
+              className="col-span-2 h-11 w-full rounded-2xl bg-[#ffcc00] text-sm font-black text-black shadow-lg hover:bg-[#ffd633] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Search className="size-4 stroke-[2.5]" />
+              <span>Search Available Vehicles</span>
+            </Button>
+          </div>
         </div>
       </SheetContent>
     </Sheet>

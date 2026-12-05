@@ -186,12 +186,12 @@ export function UserCarsFilter({
         viewAllHref="/user/cars"
       />
 
-      {/* 3. DESKTOP TWO-STEP "SEARCH & BOOK FLEET" FORM */}
+      {/* 3. INLINE TWO-STEP "SEARCH & BOOK FLEET" FORM (Mobile & Desktop) */}
       <form
         id="book-now-search"
         onSubmit={handleSearchSubmit}
         className={cn(
-          "hidden md:block rounded-3xl border border-border bg-card/95 p-5 shadow-xs space-y-4 transition-opacity duration-200",
+          "block rounded-3xl border border-border bg-card/95 p-4 sm:p-5 shadow-xs space-y-4 transition-opacity duration-200",
           isPending && "opacity-60 pointer-events-none",
         )}
       >
@@ -205,51 +205,59 @@ export function UserCarsFilter({
               Find available vehicles by type, dates, and time.
             </p>
           </div>
-
-          <div className="flex items-center gap-2">
-            {hasActiveFilters && (
-              <Link
-                href="/user/cars"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-bold text-muted-foreground hover:text-foreground hover:border-[#ffcc00]"
-              >
-                <RotateCcw className="size-3.5" />
-                <span>Reset</span>
-              </Link>
-            )}
-          </div>
         </div>
 
-        {/* STEP 1 – SELECT VEHICLE TYPE (Compact Quick-Tap Pills) */}
-        <div className="space-y-2">
+        {/* STEP 1 – SELECT VEHICLE TYPE */}
+        <div className="space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-muted-foreground">
             <Car className="size-3.5 text-[#ffcc00]" />
             <span>STEP 1 – SELECT VEHICLE TYPE</span>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {categoryOptions.map((cat) => {
-              const isSelected = selectedType.toLowerCase() === cat.value.toLowerCase();
-              return (
-                <button
-                  key={cat.value}
-                  type="button"
-                  onClick={() => {
-                    setSelectedType(cat.value);
-                    pushParams({ type: cat.value });
-                  }}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition-all cursor-pointer",
-                    isSelected
-                      ? "bg-[#ffcc00] text-black font-black border-[#ffcc00] shadow-xs"
-                      : "border-border bg-background/70 text-foreground font-semibold hover:border-[#ffcc00]/60",
-                  )}
-                >
-                  <span>
-                    {cat.value === "All" ? cat.label : `${cat.label} • ${cat.seatsLabel}`}
-                  </span>
-                </button>
-              );
-            })}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className={LABEL_CLASS}>
+                <Car className="size-3.5 text-[#ffcc00]" />
+                <span>Filter by Type</span>
+              </label>
+              <select
+                value={selectedType}
+                onChange={(e) => {
+                  setSelectedType(e.target.value);
+                  pushParams({ type: e.target.value });
+                }}
+                className={CONTROL_CLASS}
+              >
+                <option value="All">All Types</option>
+                {categoryOptions
+                  .filter((c) => c.value !== "All")
+                  .map((cat) => (
+                    <option key={cat.value} value={cat.value}>
+                      {cat.label} ({cat.seatsLabel})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>
+                <SlidersHorizontal className="size-3.5 text-[#ffcc00]" />
+                <span>Cars per Page</span>
+              </label>
+              <select
+                value={currentPerPage}
+                onChange={(e) => {
+                  setCurrentPerPage(e.target.value);
+                  pushParams({ per_page: e.target.value });
+                }}
+                className={CONTROL_CLASS}
+              >
+                <option value="all">All Vehicles ({totalFleetCount})</option>
+                <option value="12">12 per page</option>
+                <option value="24">24 per page</option>
+                <option value="48">48 per page</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -285,8 +293,8 @@ export function UserCarsFilter({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end">
-            <div>
+          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+            <div className="col-span-1">
               <label className={LABEL_CLASS}>
                 <CalendarDays className="size-3.5 text-[#ffcc00]" />
                 <span>Pick-Up Date</span>
@@ -303,7 +311,7 @@ export function UserCarsFilter({
               />
             </div>
 
-            <div>
+            <div className="col-span-1">
               <label className={LABEL_CLASS}>
                 <Clock className="size-3.5 text-[#ffcc00]" />
                 <span>Pick-Up Time</span>
@@ -315,7 +323,7 @@ export function UserCarsFilter({
               />
             </div>
 
-            <div>
+            <div className="col-span-1">
               <label className={LABEL_CLASS}>
                 <CalendarDays className="size-3.5 text-[#ffcc00]" />
                 <span>Return Date</span>
@@ -328,7 +336,7 @@ export function UserCarsFilter({
               />
             </div>
 
-            <div>
+            <div className="col-span-1">
               <label className={LABEL_CLASS}>
                 <Clock className="size-3.5 text-[#ffcc00]" />
                 <span>Return Time</span>
@@ -340,7 +348,7 @@ export function UserCarsFilter({
               />
             </div>
 
-            <div>
+            <div className="col-span-2 lg:col-span-1">
               <button
                 type="submit"
                 disabled={Boolean(duration && !duration.valid)}
@@ -350,29 +358,16 @@ export function UserCarsFilter({
                 <span>Search Available Vehicles</span>
               </button>
             </div>
-          </div>
-        </div>
 
-        {/* Display Units Option */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
-          <div className="w-full sm:w-56">
-            <label className={LABEL_CLASS}>
-              <SlidersHorizontal className="size-3.5 text-[#ffcc00]" />
-              <span>Display Units</span>
-            </label>
-            <select
-              value={currentPerPage}
-              onChange={(e) => {
-                setCurrentPerPage(e.target.value);
-                pushParams({ per_page: e.target.value });
-              }}
-              className={CONTROL_CLASS}
-            >
-              <option value="all">All Vehicles ({totalFleetCount})</option>
-              <option value="12">12 per page</option>
-              <option value="24">24 per page</option>
-              <option value="48">48 per page</option>
-            </select>
+            <div className="col-span-2 lg:col-span-1">
+              <Link
+                href="/user/cars"
+                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition hover:border-[#ffcc00] hover:text-foreground hover:bg-muted/40 shadow-xs"
+              >
+                <RotateCcw className="size-3.5" />
+                <span>Reset Filters</span>
+              </Link>
+            </div>
           </div>
         </div>
 

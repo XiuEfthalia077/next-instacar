@@ -42,13 +42,11 @@ export function Hero({
           hashTarget="availability-schedule"
         />
 
-        {/* Desktop Two-Step "Search & Book Fleet" Widget */}
-        <div className="hidden md:block">
-          <KayakHeroSearch
-            defaultDate={todayStr}
-            vehicleTypes={vehicleTypes}
-          />
-        </div>
+        {/* Inline Two-Step "Search & Book Fleet" Widget (Mobile & Desktop) */}
+        <KayakHeroSearch
+          defaultDate={todayStr}
+          vehicleTypes={vehicleTypes}
+        />
       </div>
     </section>
   );

@@ -106,7 +106,7 @@ export function KayakHeroSearch({
     <div id="book-now-search" className={cn("w-full max-w-5xl mx-auto text-left", className)}>
       <form
         onSubmit={handleSearchSubmit}
-        className="rounded-3xl border border-border bg-card/95 backdrop-blur-xl p-5 lg:p-6 shadow-2xl shadow-black/20 space-y-4"
+        className="rounded-3xl border border-border bg-card/95 backdrop-blur-xl p-4 sm:p-5 lg:p-6 shadow-2xl shadow-black/20 space-y-4"
       >
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
@@ -119,44 +119,34 @@ export function KayakHeroSearch({
               Find available vehicles by type, dates, and time.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs font-bold text-muted-foreground hover:text-foreground hover:border-[#ffcc00]/60 transition cursor-pointer"
-          >
-            <RotateCcw className="size-3.5" />
-            <span>Reset</span>
-          </button>
         </div>
 
-        {/* STEP 1 – SELECT VEHICLE TYPE (Compact Quick-Tap Pills) */}
+        {/* STEP 1 – SELECT VEHICLE TYPE */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-muted-foreground">
             <Car className="size-3.5 text-[#ffcc00]" />
             <span>STEP 1 – SELECT VEHICLE TYPE</span>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {categoryOptions.map((cat) => {
-              const isSelected = selectedType.toLowerCase() === cat.value.toLowerCase();
-              return (
-                <button
-                  key={cat.value}
-                  type="button"
-                  onClick={() => setSelectedType(cat.value)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition-all cursor-pointer",
-                    isSelected
-                      ? "bg-[#ffcc00] text-black font-black border-[#ffcc00] shadow-xs"
-                      : "border-border bg-background/70 text-foreground font-semibold hover:border-[#ffcc00]/60",
-                  )}
-                >
-                  <span>
-                    {cat.value === "All" ? cat.label : `${cat.label} • ${cat.seatsLabel}`}
-                  </span>
-                </button>
-              );
-            })}
+          <div className="w-full sm:max-w-xs">
+            <label className="mb-1.5 flex items-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+              <Car className="size-3.5 text-[#ffcc00]" />
+              <span>Filter by Type</span>
+            </label>
+            <select
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value)}
+              className="h-11 w-full rounded-2xl border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none transition-all duration-200 focus:border-[#ffcc00] focus:ring-1 focus:ring-[#ffcc00]/50 dark:bg-[#121417]"
+            >
+              <option value="All">All Types</option>
+              {categoryOptions
+                .filter((c) => c.value !== "All")
+                .map((cat) => (
+                  <option key={cat.value} value={cat.value}>
+                    {cat.label} ({cat.seatsLabel})
+                  </option>
+                ))}
+            </select>
           </div>
         </div>
 
@@ -192,8 +182,8 @@ export function KayakHeroSearch({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-            <div>
+          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+            <div className="col-span-1">
               <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
                 Pick-Up Date
               </label>
@@ -209,7 +199,7 @@ export function KayakHeroSearch({
               />
             </div>
 
-            <div>
+            <div className="col-span-1">
               <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
                 Pick-Up Time
               </label>
@@ -220,7 +210,7 @@ export function KayakHeroSearch({
               />
             </div>
 
-            <div>
+            <div className="col-span-1">
               <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
                 Return Date
               </label>
@@ -232,7 +222,7 @@ export function KayakHeroSearch({
               />
             </div>
 
-            <div>
+            <div className="col-span-1">
               <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
                 Return Time
               </label>
@@ -243,7 +233,7 @@ export function KayakHeroSearch({
               />
             </div>
 
-            <div>
+            <div className="col-span-2 lg:col-span-1">
               <button
                 type="submit"
                 disabled={Boolean(duration && !duration.valid)}
@@ -251,6 +241,17 @@ export function KayakHeroSearch({
               >
                 <Search className="size-4 stroke-[2.5]" />
                 <span>Search Available Vehicles</span>
+              </button>
+            </div>
+
+            <div className="col-span-2 lg:col-span-1">
+              <button
+                type="button"
+                onClick={handleReset}
+                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition hover:border-[#ffcc00] hover:text-foreground hover:bg-muted/40 shadow-xs cursor-pointer"
+              >
+                <RotateCcw className="size-3.5" />
+                <span>Reset Filters</span>
               </button>
             </div>
           </div>
