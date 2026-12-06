@@ -54,12 +54,12 @@ export function Features() {
       <div className="mx-auto w-full max-w-[1320px] px-4">
         {/* Section Header */}
         <div className="mb-10 text-center">
-          <span className="text-xs font-black uppercase tracking-wider text-amber-700 dark:text-[#ffcc00]">
+          <span className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">
             Our Core Services &amp; Guarantees
           </span>
           <h2 className="mt-2 text-3xl font-black tracking-tight text-foreground md:text-5xl">
             Everything You Need for a{" "}
-            <span className="text-amber-600 dark:text-[#ffcc00]">Seamless Drive</span>
+            <span className="text-amber-800 dark:text-[#ffcc00]">Seamless Drive</span>
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-sm sm:text-base text-muted-foreground">
             Whether you need a quick compact car for city errands, a spacious MPV for the family, or a rugged SUV for adventure, InstaCar delivers.
@@ -78,15 +78,15 @@ export function Features() {
               >
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <div className="flex size-12 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-[#ffcc00] ring-1 ring-[#ffcc00]/30 transition-transform group-hover:scale-110">
-                      <Icon className="size-6 text-amber-600 dark:text-[#ffcc00]" />
+                    <div className="flex size-12 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-amber-800 dark:text-[#ffcc00] ring-1 ring-[#ffcc00]/30 transition-transform group-hover:scale-110">
+                      <Icon className="size-6 text-amber-800 dark:text-[#ffcc00]" />
                     </div>
                     <span className="rounded-full bg-muted px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                       {service.tag}
                     </span>
                   </div>
 
-                  <h3 className="mb-2 text-base font-extrabold text-foreground group-hover:text-amber-600 dark:group-hover:text-[#ffcc00] transition-colors">
+                  <h3 className="mb-2 text-base font-extrabold text-foreground group-hover:text-amber-800 dark:group-hover:text-[#ffcc00] transition-colors">
                     {service.title}
                   </h3>
                   <p className="text-xs sm:text-[13px] leading-relaxed text-muted-foreground">

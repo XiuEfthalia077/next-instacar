@@ -214,6 +214,9 @@ body {
 @layer components {
   /* legacy gradient brand text used by the navbar + hero */
   .brand-gradient-text {
+    color: var(--foreground);
+  }
+  .dark .brand-gradient-text {
     background: linear-gradient(135deg, #ffffff 30%, #ffcc00 80%);
     -webkit-background-clip: text;
     background-clip: text;
@@ -606,25 +609,36 @@ body {
     position: relative;
   }
   .password-container .auth-form-control {
-    padding-right: 45px;
+    padding-right: 48px;
     margin-bottom: 0;
   }
 
   .toggle-password {
     position: absolute;
-    right: 15px;
+    right: 4px;
     top: 50%;
     transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
     cursor: pointer;
     color: #a0a0a0;
     transition: color 0.2s ease;
     z-index: 10;
     background: transparent;
     border: 0;
+    border-radius: 8px;
     padding: 0;
     line-height: 0;
   }
   .toggle-password:hover {
+    color: #ffcc00;
+  }
+  .toggle-password:focus-visible {
+    outline: 2px solid #ffcc00;
+    outline-offset: 2px;
     color: #ffcc00;
   }
 

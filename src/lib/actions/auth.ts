@@ -446,6 +446,8 @@ export async function signUpAction(
 export async function signOutAction(): Promise<void> {
   const supabase = await getSupabase();
   await supabase.auth.signOut();
+  const store = await cookies();
+  store.delete(VIEW_BRANCH_COOKIE);
   redirect(
     `/login?success=${encodeURIComponent("Logged out successfully. See you soon!")}`,
   );
@@ -462,7 +464,7 @@ export async function forgotPasswordAction(
   const supabase = await getSupabase();
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/user/reset`,
+    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.instacarbookings.com"}/user/reset`,
   });
 
   if (error) return { error: error.message };
@@ -517,6 +519,7 @@ export async function switchBranchAction(formData: FormData): Promise<void> {
     path: "/",
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     maxAge: 60 * 60 * 24 * 30,
   });
 

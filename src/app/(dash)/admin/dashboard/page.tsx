@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import {
   CalendarCheck,
   CarFront,
@@ -20,6 +21,7 @@ import { Flash } from "@/components/common/flash";
 import { Money } from "@/components/common/money";
 import { PageHeader } from "@/components/common/page-header";
 import { SectionCard } from "@/components/common/section-card";
+import { StatGridSkeleton, TableSkeleton } from "@/components/ui/admin-page-skeleton";
 import { StatCard } from "@/components/common/stat-card";
 import { StatusBadge } from "@/components/common/status-badge";
 import { requireRole } from "@/lib/auth";
@@ -27,9 +29,10 @@ import { listBranches, listCars } from "@/lib/data/cars";
 import { bookingsNeedingAttention, recentBookings, actionCheckList } from "@/lib/data/bookings";
 import { NeedsAttentionPanel } from "@/components/dashboard/needs-attention-panel";
 import { ActionCheckCard } from "@/components/dashboard/action-check-card";
-import { adminDashboardStats } from "@/lib/data/misc";
-import { formatDate, formatTime, manilaLongToday, manilaToday } from "@/lib/datetime";
+import { adminDashboardStats, type AdminDashboardStats } from "@/lib/data/misc";
+import { formatDate, formatTime, manilaLongToday } from "@/lib/datetime";
 import { readFlash } from "@/lib/flash";
+import type { AppSession } from "@/lib/types";
 
 /** Legacy `formatNumberShort()` — 1.2M / 18.4k / 950. */
 function shortNumber(value: number): string {
@@ -38,6 +41,359 @@ function shortNumber(value: number): string {
   if (abs >= 1_000_000) return `${Math.round((value / 1_000_000) * 10) / 10}M`;
   if (abs >= 1_000) return `${Math.round((value / 1_000) * 10) / 10}k`;
   return value.toLocaleString("en-PH");
+}
+
+async function BranchBadge({ session }: { session: AppSession }) {
+  const branches = await listBranches();
+  const branchName =
+    session.viewBranch === "all"
+      ? null
+      : branches.find((branch) => branch.id === session.viewBranch)?.name ?? "Branch";
+
+  return (
+    <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#ffcc00]/35 bg-[#ffcc00]/15 px-3 py-1 text-xs font-bold text-[#ffcc00]">
+      {branchName === null ? <Globe className="size-3.5" /> : <Store className="size-3.5" />}
+      {branchName === null ? "Viewing All Branches" : `Viewing: ${branchName}`}
+    </span>
+  );
+}
+
+async function UnreadMessagesBadge({
+  statsPromise,
+}: {
+  statsPromise: Promise<AdminDashboardStats>;
+}) {
+  const stats = await statsPromise;
+  if (stats.unreadMessages <= 0) return null;
+
+  return (
+    <span className="ml-1 inline-flex size-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-extrabold text-white">
+      {stats.unreadMessages}
+    </span>
+  );
+}
+
+async function NeedsAttentionSection({ session }: { session: AppSession }) {
+  const attentionItems = await bookingsNeedingAttention(session, 20);
+  return <NeedsAttentionPanel initialItems={attentionItems} />;
+}
+
+async function KpiGridSection({
+  statsPromise,
+}: {
+  statsPromise: Promise<AdminDashboardStats>;
+}) {
+  const stats = await statsPromise;
+
+  return (
+    <div className="mb-4 sm:mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:gap-4 w-full">
+      <StatCard
+        label="Total Fleet"
+        value={stats.totalCars}
+        hint={`${stats.availableCars} Available`}
+        icon={CarFront}
+        tone="info"
+      />
+      <StatCard
+        label="Monthly Net"
+        value={<Money value={stats.monthlyNet} showSign={false} />}
+        hint="This month"
+        icon={TrendingUp}
+        tone="primary"
+      />
+      <StatCard
+        label="Active Trips"
+        value={stats.activeBookings}
+        hint="Currently Rented"
+        icon={KeyRound}
+        tone="success"
+      />
+      <StatCard
+        label="Total Revenue"
+        value={`₱${shortNumber(stats.totalNet)}`}
+        hint="All time"
+        icon={Wallet}
+        tone="purple"
+      />
+      <StatCard
+        label="Total Bookings"
+        value={stats.totalBookings}
+        hint={`${stats.completedThisMonth} Completed`}
+        icon={CalendarCheck}
+        tone="info"
+      />
+      <StatCard
+        label="Customers"
+        value={stats.totalCustomers}
+        hint="Registered users"
+        icon={Users}
+        tone="success"
+      />
+      <StatCard
+        label="Pending Tasks"
+        value={stats.pendingBookings}
+        hint="Awaiting check"
+        icon={CircleAlert}
+        tone="warning"
+      />
+      <StatCard
+        label="Operators"
+        value={stats.totalOperators}
+        hint="Active partners"
+        icon={UserRound}
+        tone="purple"
+      />
+    </div>
+  );
+}
+
+async function ActionCheckSection({ session }: { session: AppSession }) {
+  const actionItems = await actionCheckList(session, "all", 50);
+  return <ActionCheckCard items={actionItems} />;
+}
+
+async function RecentBookingsSection({ session }: { session: AppSession }) {
+  const recent = await recentBookings(session, 5);
+
+  return (
+    <SectionCard bodyClassName="p-0">
+      {recent.length === 0 ? (
+        <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+          No recent bookings found.
+        </p>
+      ) : (
+        <>
+          {/* Mobile Cards View (< md) */}
+          <div className="space-y-3 p-3 sm:p-4 md:hidden">
+            {recent.map((booking) => {
+              const customerName = booking.users?.name ?? booking.guest_name ?? "Guest";
+              const initial = customerName.charAt(0).toUpperCase();
+              const carTitle = [booking.cars?.brand, booking.cars?.model].filter(Boolean).join(" ") || "Vehicle";
+
+              return (
+                <div
+                  key={booking.id}
+                  className="rounded-2xl border border-border bg-card p-3.5 space-y-2.5 shadow-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono text-xs font-black text-foreground bg-muted/80 px-2 py-0.5 rounded-md border border-border/40 shrink-0">
+                        #BK-{booking.id}
+                      </span>
+                      <StatusBadge status={booking.status} />
+                    </div>
+                    <Link
+                      href={`/shared/booking_details?id=${booking.id}`}
+                      className="text-xs font-bold text-amber-800 dark:text-[#ffcc00] hover:underline shrink-0"
+                    >
+                      Details →
+                    </Link>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 pt-0.5">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#ffcc00]/15 text-xs font-black text-amber-800 dark:text-[#ffcc00]">
+                      {initial}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-foreground text-sm truncate">{customerName}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {carTitle} {booking.cars?.plate_number ? `(${booking.cars.plate_number})` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs pt-2 border-t border-border/40 text-muted-foreground">
+                    <span>{formatDate(booking.start_date)} - {formatDate(booking.end_date)}</span>
+                    <span className="font-black text-foreground text-sm">
+                      <Money value={booking.total_price} />
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Spreadsheet Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/60 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <th className="px-3 py-3 text-left font-bold">Customer</th>
+                  <th className="px-3 py-3 text-left font-bold">Vehicle</th>
+                  <th className="px-3 py-3 text-left font-bold">Dates</th>
+                  <th className="px-3 py-3 text-left font-bold">Total</th>
+                  <th className="px-3 py-3 text-center font-bold">Status</th>
+                  <th className="px-3 py-3 text-right font-bold">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((booking) => {
+                  const customerName = booking.users?.name ?? booking.guest_name ?? "Guest";
+                  const initial = customerName.charAt(0).toUpperCase();
+                  const carTitle = [booking.cars?.brand, booking.cars?.model].filter(Boolean).join(" ") || "Vehicle";
+
+                  return (
+                    <tr key={booking.id} className="border-b border-border last:border-0 hover:bg-muted/40 transition-colors">
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#ffcc00]/15 text-xs font-bold text-[#b38a00] dark:text-[#ffd700]">
+                            {initial}
+                          </span>
+                          <div>
+                            <p className="font-bold text-foreground text-xs sm:text-sm">
+                              {customerName}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">#BK-{booking.id}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3">
+                        <p className="font-semibold text-xs sm:text-sm">
+                          {carTitle}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">{booking.cars?.plate_number ?? "—"}</p>
+                      </td>
+                      <td className="px-3 py-3">
+                        <p className="text-xs font-medium">
+                          {formatDate(booking.start_date)} - {formatDate(booking.end_date)}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">{formatTime(booking.pickup_time)}</p>
+                      </td>
+                      <td className="px-3 py-3 font-bold text-xs sm:text-sm">
+                        <Money value={booking.total_price} />
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        <StatusBadge status={booking.status} />
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <Link
+                          href={`/shared/booking_details?id=${booking.id}`}
+                          className="inline-flex items-center rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-foreground transition hover:border-[#ffcc00] hover:text-[#b38a00]"
+                        >
+                          Details
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </SectionCard>
+  );
+}
+
+async function RecentVehiclesSection({ session }: { session: AppSession }) {
+  const fleet = await listCars(session, { perPage: 5 });
+  const recentCars = fleet.rows.slice(0, 5);
+
+  return (
+    <SectionCard bodyClassName="p-0">
+      {recentCars.length === 0 ? (
+        <p className="px-4 py-6 text-center text-sm text-muted-foreground">No vehicles found.</p>
+      ) : (
+        <>
+          {/* Mobile Cards View (< md) */}
+          <div className="space-y-2.5 p-3 sm:p-4 md:hidden">
+            {recentCars.map((car) => (
+              <div
+                key={car.id}
+                className="rounded-xl border border-border bg-card p-3 flex items-center justify-between gap-2 shadow-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-foreground text-xs sm:text-sm truncate">
+                    {[car.brand, car.model].filter(Boolean).join(" ") || "Vehicle"}
+                  </p>
+                  <code className="text-[11px] text-muted-foreground font-mono">
+                    {car.plate_number ?? "—"}
+                  </code>
+                </div>
+                <StatusBadge status={car.status} />
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Spreadsheet Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/60 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <th className="px-3 py-3 text-left font-bold">Vehicle</th>
+                  <th className="px-3 py-3 text-left font-bold">Plate</th>
+                  <th className="px-3 py-3 text-center font-bold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentCars.map((car) => (
+                  <tr key={car.id} className="border-b border-border last:border-0">
+                    <td className="px-3 py-3 font-semibold text-xs sm:text-sm">
+                      {[car.brand, car.model].filter(Boolean).join(" ") || "Vehicle"}
+                    </td>
+                    <td className="px-3 py-3">
+                      <code className="text-xs text-muted-foreground">{car.plate_number ?? "—"}</code>
+                    </td>
+                    <td className="px-3 py-3 text-center">
+                      <StatusBadge status={car.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </SectionCard>
+  );
+}
+
+async function SystemPrioritySection({
+  statsPromise,
+}: {
+  statsPromise: Promise<AdminDashboardStats>;
+}) {
+  const stats = await statsPromise;
+
+  return (
+    <SectionCard bodyClassName="space-y-4 p-4 sm:p-5 h-auto">
+      <div className="flex gap-3 items-center">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-400">
+          <Wrench className="size-4" />
+        </span>
+        <div>
+          <p className="text-xs sm:text-sm font-bold text-foreground">Pending Bookings</p>
+          <p className="text-xs text-muted-foreground">
+            {stats.pendingBookings} booking(s) awaiting confirmation.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex gap-3 items-center border-t border-border/40 pt-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+          <Wallet className="size-4" />
+        </span>
+        <div>
+          <p className="text-xs sm:text-sm font-bold text-foreground">Revenue Overview</p>
+          <p className="text-xs text-muted-foreground">
+            <Money value={stats.monthlyNet} /> earned this month.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex gap-3 items-center border-t border-border/40 pt-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-800 dark:text-emerald-400">
+          <CarFront className="size-4" />
+        </span>
+        <div>
+          <p className="text-xs sm:text-sm font-bold text-foreground">Fleet Status</p>
+          <p className="text-xs text-muted-foreground">
+            {stats.availableCars} cars available for rent.
+          </p>
+        </div>
+      </div>
+    </SectionCard>
+  );
 }
 
 /**
@@ -57,23 +413,7 @@ export default async function AdminDashboardPage({
   const params = await searchParams;
   const flash = readFlash(params);
 
-  const [stats, recent, fleet, branches, attentionItems, actionItems] = await Promise.all([
-    adminDashboardStats(session),
-    recentBookings(session, 5),
-    listCars(session, { perPage: 5 }),
-    listBranches(),
-    bookingsNeedingAttention(session, 20),
-    actionCheckList(session, "all", 50),
-  ]);
-
-  const day = manilaToday();
-
-  const branchName =
-    session.viewBranch === "all"
-      ? null
-      : branches.find((branch) => branch.id === session.viewBranch)?.name ?? "Branch";
-
-  const recentCars = fleet.rows.slice(0, 5);
+  const statsPromise = adminDashboardStats(session);
 
   return (
     <>
@@ -92,10 +432,13 @@ export default async function AdminDashboardPage({
               Platform summary and system control center • {manilaLongToday()}
             </p>
 
-            <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#ffcc00]/35 bg-[#ffcc00]/15 px-3 py-1 text-xs font-bold text-[#ffcc00]">
-              {branchName === null ? <Globe className="size-3.5" /> : <Store className="size-3.5" />}
-              {branchName === null ? "Viewing All Branches" : `Viewing: ${branchName}`}
-            </span>
+            <Suspense
+              fallback={
+                <span className="mt-3 inline-flex h-6 w-40 animate-pulse rounded-full bg-white/10" />
+              }
+            >
+              <BranchBadge session={session} />
+            </Suspense>
 
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
               <Link
@@ -104,11 +447,9 @@ export default async function AdminDashboardPage({
               >
                 <Mail className="size-4" />
                 View Messages
-                {stats.unreadMessages > 0 ? (
-                  <span className="ml-1 inline-flex size-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-extrabold text-white">
-                    {stats.unreadMessages}
-                  </span>
-                ) : null}
+                <Suspense fallback={null}>
+                  <UnreadMessagesBadge statsPromise={statsPromise} />
+                </Suspense>
               </Link>
 
               <Link
@@ -125,70 +466,27 @@ export default async function AdminDashboardPage({
       </section>
 
       {/* Needs Attention Alert Panel for Overdue Releases / Returns */}
-      <NeedsAttentionPanel initialItems={attentionItems} />
+      <Suspense
+        fallback={
+          <div className="mb-6 h-20 w-full animate-pulse rounded-3xl border border-border bg-card/60" />
+        }
+      >
+        <NeedsAttentionSection session={session} />
+      </Suspense>
 
       {/* KPI grid */}
-      <div className="mb-4 sm:mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:gap-4 w-full">
-        <StatCard
-          label="Total Fleet"
-          value={stats.totalCars}
-          hint={`${stats.availableCars} Available`}
-          icon={CarFront}
-          tone="info"
-        />
-        <StatCard
-          label="Monthly Net"
-          value={<Money value={stats.monthlyNet} showSign={false} />}
-          hint="This month"
-          icon={TrendingUp}
-          tone="primary"
-        />
-        <StatCard
-          label="Active Trips"
-          value={stats.activeBookings}
-          hint="Currently Rented"
-          icon={KeyRound}
-          tone="success"
-        />
-        <StatCard
-          label="Total Revenue"
-          value={`₱${shortNumber(stats.totalNet)}`}
-          hint="All time"
-          icon={Wallet}
-          tone="purple"
-        />
-        <StatCard
-          label="Total Bookings"
-          value={stats.totalBookings}
-          hint={`${stats.completedThisMonth} Completed`}
-          icon={CalendarCheck}
-          tone="info"
-        />
-        <StatCard
-          label="Customers"
-          value={stats.totalCustomers}
-          hint="Registered users"
-          icon={Users}
-          tone="success"
-        />
-        <StatCard
-          label="Pending Tasks"
-          value={stats.pendingBookings}
-          hint="Awaiting check"
-          icon={CircleAlert}
-          tone="warning"
-        />
-        <StatCard
-          label="Operators"
-          value={stats.totalOperators}
-          hint="Active partners"
-          icon={UserRound}
-          tone="purple"
-        />
-      </div>
+      <Suspense fallback={<StatGridSkeleton count={8} />}>
+        <KpiGridSection statsPromise={statsPromise} />
+      </Suspense>
 
       {/* Action Check: Urgent actions today & warnings tomorrow */}
-      <ActionCheckCard items={actionItems} />
+      <Suspense
+        fallback={
+          <div className="mb-6 h-40 w-full animate-pulse rounded-3xl border border-border bg-card/60" />
+        }
+      >
+        <ActionCheckSection session={session} />
+      </Suspense>
 
       <div className="grid gap-4 lg:grid-cols-12 h-auto">
         {/* Recent bookings */}
@@ -200,132 +498,9 @@ export default async function AdminDashboardPage({
             </Link>
           </div>
 
-          <SectionCard bodyClassName="p-0">
-            {recent.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                No recent bookings found.
-              </p>
-            ) : (
-              <>
-                {/* Mobile Cards View (< md) */}
-                <div className="space-y-3 p-3 sm:p-4 md:hidden">
-                  {recent.map((booking) => {
-                    const customerName = booking.users?.name ?? booking.guest_name ?? "Guest";
-                    const initial = customerName.charAt(0).toUpperCase();
-                    const carTitle = [booking.cars?.brand, booking.cars?.model].filter(Boolean).join(" ") || "Vehicle";
-
-                    return (
-                      <div
-                        key={booking.id}
-                        className="rounded-2xl border border-border bg-card p-3.5 space-y-2.5 shadow-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-xs font-black text-foreground bg-muted/80 px-2 py-0.5 rounded-md border border-border/40 shrink-0">
-                              #BK-{booking.id}
-                            </span>
-                            <StatusBadge status={booking.status} />
-                          </div>
-                          <Link
-                            href={`/shared/booking_details?id=${booking.id}`}
-                            className="text-xs font-bold text-[#ffcc00] hover:underline shrink-0"
-                          >
-                            Details →
-                          </Link>
-                        </div>
-
-                        <div className="flex items-center gap-2.5 pt-0.5">
-                          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#ffcc00]/15 text-xs font-black text-[#ffcc00]">
-                            {initial}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="font-bold text-foreground text-sm truncate">{customerName}</p>
-                            <p className="text-xs text-muted-foreground truncate">
-                              {carTitle} {booking.cars?.plate_number ? `(${booking.cars.plate_number})` : ""}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between text-xs pt-2 border-t border-border/40 text-muted-foreground">
-                          <span>{formatDate(booking.start_date)} - {formatDate(booking.end_date)}</span>
-                          <span className="font-black text-foreground text-sm">
-                            <Money value={booking.total_price} />
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Desktop Spreadsheet Table (>= md) */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border bg-muted/60 text-[11px] uppercase tracking-wide text-muted-foreground">
-                        <th className="px-3 py-3 text-left font-bold">Customer</th>
-                        <th className="px-3 py-3 text-left font-bold">Vehicle</th>
-                        <th className="px-3 py-3 text-left font-bold">Dates</th>
-                        <th className="px-3 py-3 text-left font-bold">Total</th>
-                        <th className="px-3 py-3 text-center font-bold">Status</th>
-                        <th className="px-3 py-3 text-right font-bold">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recent.map((booking) => {
-                        const customerName = booking.users?.name ?? booking.guest_name ?? "Guest";
-                        const initial = customerName.charAt(0).toUpperCase();
-                        const carTitle = [booking.cars?.brand, booking.cars?.model].filter(Boolean).join(" ") || "Vehicle";
-
-                        return (
-                          <tr key={booking.id} className="border-b border-border last:border-0 hover:bg-muted/40 transition-colors">
-                            <td className="px-3 py-3">
-                              <div className="flex items-center gap-2.5">
-                                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#ffcc00]/15 text-xs font-bold text-[#b38a00] dark:text-[#ffd700]">
-                                  {initial}
-                                </span>
-                                <div>
-                                  <p className="font-bold text-foreground text-xs sm:text-sm">
-                                    {customerName}
-                                  </p>
-                                  <p className="text-[11px] text-muted-foreground">#BK-{booking.id}</p>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-3 py-3">
-                              <p className="font-semibold text-xs sm:text-sm">
-                                {carTitle}
-                              </p>
-                              <p className="text-[11px] text-muted-foreground">{booking.cars?.plate_number ?? "—"}</p>
-                            </td>
-                            <td className="px-3 py-3">
-                              <p className="text-xs font-medium">
-                                {formatDate(booking.start_date)} - {formatDate(booking.end_date)}
-                              </p>
-                              <p className="text-[11px] text-muted-foreground">{formatTime(booking.pickup_time)}</p>
-                            </td>
-                            <td className="px-3 py-3 font-bold text-xs sm:text-sm">
-                              <Money value={booking.total_price} />
-                            </td>
-                            <td className="px-3 py-3 text-center">
-                              <StatusBadge status={booking.status} />
-                            </td>
-                            <td className="px-3 py-3 text-right">
-                              <Link
-                                href={`/shared/booking_details?id=${booking.id}`}
-                                className="inline-flex items-center rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-foreground transition hover:border-[#ffcc00] hover:text-[#b38a00]"
-                              >
-                                Details
-                              </Link>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </SectionCard>
+          <Suspense fallback={<TableSkeleton rows={5} />}>
+            <RecentBookingsSection session={session} />
+          </Suspense>
         </div>
 
         {/* Recent vehicles + priorities */}
@@ -338,103 +513,21 @@ export default async function AdminDashboardPage({
               </Link>
             </div>
 
-            <SectionCard bodyClassName="p-0">
-              {recentCars.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-muted-foreground">No vehicles found.</p>
-              ) : (
-                <>
-                  {/* Mobile Cards View (< md) */}
-                  <div className="space-y-2.5 p-3 sm:p-4 md:hidden">
-                    {recentCars.map((car) => (
-                      <div
-                        key={car.id}
-                        className="rounded-xl border border-border bg-card p-3 flex items-center justify-between gap-2 shadow-xs"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-foreground text-xs sm:text-sm truncate">
-                            {[car.brand, car.model].filter(Boolean).join(" ") || "Vehicle"}
-                          </p>
-                          <code className="text-[11px] text-muted-foreground font-mono">
-                            {car.plate_number ?? "—"}
-                          </code>
-                        </div>
-                        <StatusBadge status={car.status} />
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Desktop Spreadsheet Table (>= md) */}
-                  <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-border bg-muted/60 text-[11px] uppercase tracking-wide text-muted-foreground">
-                          <th className="px-3 py-3 text-left font-bold">Vehicle</th>
-                          <th className="px-3 py-3 text-left font-bold">Plate</th>
-                          <th className="px-3 py-3 text-center font-bold">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {recentCars.map((car) => (
-                          <tr key={car.id} className="border-b border-border last:border-0">
-                            <td className="px-3 py-3 font-semibold text-xs sm:text-sm">
-                              {[car.brand, car.model].filter(Boolean).join(" ") || "Vehicle"}
-                            </td>
-                            <td className="px-3 py-3">
-                              <code className="text-xs text-muted-foreground">{car.plate_number ?? "—"}</code>
-                            </td>
-                            <td className="px-3 py-3 text-center">
-                              <StatusBadge status={car.status} />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </SectionCard>
+            <Suspense fallback={<TableSkeleton rows={4} />}>
+              <RecentVehiclesSection session={session} />
+            </Suspense>
           </div>
 
           <div>
             <h2 className="mb-2 px-1 text-sm sm:text-base font-bold text-foreground">System Priority</h2>
 
-            <SectionCard bodyClassName="space-y-4 p-4 sm:p-5 h-auto">
-              <div className="flex gap-3 items-center">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
-                  <Wrench className="size-4" />
-                </span>
-                <div>
-                  <p className="text-xs sm:text-sm font-bold text-foreground">Pending Bookings</p>
-                  <p className="text-xs text-muted-foreground">
-                    {stats.pendingBookings} booking(s) awaiting confirmation.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex gap-3 items-center border-t border-border/40 pt-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-                  <Wallet className="size-4" />
-                </span>
-                <div>
-                  <p className="text-xs sm:text-sm font-bold text-foreground">Revenue Overview</p>
-                  <p className="text-xs text-muted-foreground">
-                    <Money value={stats.monthlyNet} /> earned this month.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex gap-3 items-center border-t border-border/40 pt-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                  <CarFront className="size-4" />
-                </span>
-                <div>
-                  <p className="text-xs sm:text-sm font-bold text-foreground">Fleet Status</p>
-                  <p className="text-xs text-muted-foreground">
-                    {stats.availableCars} cars available for rent.
-                  </p>
-                </div>
-              </div>
-            </SectionCard>
+            <Suspense
+              fallback={
+                <div className="h-52 w-full animate-pulse rounded-2xl border border-border bg-card/60" />
+              }
+            >
+              <SystemPrioritySection statsPromise={statsPromise} />
+            </Suspense>
           </div>
         </div>
       </div>

@@ -254,14 +254,14 @@ export function CalendarView({
                             ? "bg-[#ffcc00] text-black shadow-sm"
                             : hasMaintenance
                               ? "bg-rose-500 text-white"
-                              : "text-foreground group-hover:text-[#ffcc00]",
+                              : "text-foreground group-hover:text-amber-800 dark:group-hover:text-[#ffcc00]",
                         )}
                       >
                         {dayNum}
                       </span>
                       <div className="flex items-center gap-1">
                         {hasMaintenance ? (
-                          <span className="rounded bg-rose-500/20 px-1 py-0.2 text-[9px] font-black text-rose-400 border border-rose-500/30">
+                          <span className="rounded bg-rose-500/20 px-1 py-0.2 text-[9px] font-black text-rose-700 dark:text-rose-400 border border-rose-500/30">
                             🔧 Maint
                           </span>
                         ) : null}
@@ -334,13 +334,13 @@ export function CalendarView({
                       })}
 
                       {dayBookings.length > 2 ? (
-                        <span className="text-[10px] font-bold text-[#ffcc00]">
+                        <span className="text-[10px] font-bold text-amber-800 dark:text-[#ffcc00]">
                           +{dayBookings.length - 2} more trips
                         </span>
                       ) : null}
 
                       {/* Clear Hover Overlay indicating the cell is clickable */}
-                      <div className="mt-auto opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1 rounded bg-[#ffcc00]/15 py-0.5 text-[9px] font-extrabold text-[#ffcc00]">
+                      <div className="mt-auto opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1 rounded bg-[#ffcc00]/15 py-0.5 text-[9px] font-extrabold text-amber-800 dark:text-[#ffcc00]">
                         <Eye className="size-2.5" />
                         <span>Click to view</span>
                       </div>
@@ -507,7 +507,7 @@ export function CalendarView({
             <div className="flex flex-wrap items-center gap-2">
               {/* Date Filter specifically for List View */}
               <div className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-xs">
-                <CalendarIcon className="size-3.5 text-[#ffcc00]" />
+                <CalendarIcon className="size-3.5 text-amber-800 dark:text-[#ffcc00]" />
                 <input
                   type="date"
                   value={dateFilter}
@@ -590,7 +590,7 @@ export function CalendarView({
                       <CalendarIcon
                         className={cn(
                           "size-4",
-                          isToday ? "text-[#ffcc00]" : "text-muted-foreground",
+                          isToday ? "text-amber-800 dark:text-[#ffcc00]" : "text-muted-foreground",
                         )}
                       />
                       <h3 className="text-xs font-extrabold text-foreground">
@@ -622,7 +622,7 @@ export function CalendarView({
                           className="flex flex-col gap-2.5 p-3 transition hover:bg-muted/20 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div className="flex items-start gap-3">
-                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-[#ffcc00]">
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-amber-800 dark:text-[#ffcc00]">
                               <Car className="size-4" />
                             </div>
                             <div className="min-w-0">
@@ -712,7 +712,7 @@ export function CalendarView({
         <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto border-border bg-card text-card-foreground sm:rounded-2xl p-6 sm:p-8">
           <DialogHeader className="border-b border-border/80 pb-4 pr-8">
             <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-foreground">
-              <CalendarIcon className="size-4 text-[#ffcc00]" />
+              <CalendarIcon className="size-4 text-amber-800 dark:text-[#ffcc00]" />
               {selectedDate ? formatDate(selectedDate, "long") : "Day Schedule"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -766,7 +766,7 @@ export function CalendarView({
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <Clock className="size-3.5 text-[#ffcc00] shrink-0" />
+                        <Clock className="size-3.5 text-amber-800 dark:text-[#ffcc00] shrink-0" />
                         <span className="font-medium text-foreground">
                           {formatTime(b.pickup_time)} – {formatTime(b.return_time)}
                         </span>

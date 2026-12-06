@@ -158,11 +158,11 @@ export function FeaturedCarsCarousel({
     <section id="featured-cars" className="scroll-mt-16 py-12 md:py-16 overflow-hidden">
       <div className="mx-auto w-full max-w-[1320px] px-4 mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <span className="text-xs font-black uppercase tracking-wider text-amber-700 dark:text-[#ffcc00]">
+          <span className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">
             Continuous Fleet Spotlight
           </span>
           <h2 className="mt-1 text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-foreground">
-            Featured <span className="text-amber-600 dark:text-[#ffcc00]">Cars Carousel</span>
+            Featured <span className="text-amber-800 dark:text-[#ffcc00]">Cars Carousel</span>
           </h2>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
             Hover to pause, drag to browse. Click any vehicle to inspect photo galleries, specifications, and client reviews.
@@ -171,7 +171,7 @@ export function FeaturedCarsCarousel({
 
         <Link
           href="/user/cars"
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-700 hover:text-amber-600 dark:text-[#ffcc00] dark:hover:text-[#ffd633] transition-colors shrink-0"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-800 hover:text-amber-900 dark:text-[#ffcc00] dark:hover:text-[#ffd633] transition-colors shrink-0"
         >
           <span>View All Vehicles</span>
           <ArrowRight className="size-4" />
@@ -246,7 +246,7 @@ export function FeaturedCarsCarousel({
                 {/* Car Details */}
                 <div className="pt-3 px-1 flex-1 flex flex-col justify-between">
                   <div>
-                    <h3 className="font-extrabold text-base text-foreground group-hover:text-amber-600 dark:group-hover:text-[#ffcc00] transition-colors truncate">
+                    <h3 className="font-extrabold text-base text-foreground group-hover:text-amber-800 dark:group-hover:text-[#ffcc00] transition-colors truncate">
                       {carName}
                     </h3>
                     <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-1.5">
@@ -275,15 +275,15 @@ export function FeaturedCarsCarousel({
                         </span>
                       </div>
                       <div className="rounded-lg bg-[#ffcc00]/15 px-1 py-1">
-                        <span className="block font-bold text-amber-700 dark:text-[#ffcc00] uppercase">24H</span>
-                        <span className="font-black text-amber-700 dark:text-[#ffcc00]">
+                        <span className="block font-bold text-amber-800 dark:text-[#ffcc00] uppercase">24H</span>
+                        <span className="font-black text-amber-800 dark:text-[#ffcc00]">
                           <Money value={car.price_24_hours ?? 0} />
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-end">
-                      <span className="text-xs font-bold text-[#b38a00] dark:text-[#ffcc00] group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                      <span className="text-xs font-bold text-amber-800 dark:text-[#ffcc00] group-hover:translate-x-1 transition-transform flex items-center gap-1">
                         <span>Details &amp; Photos</span>
                         <span>&rarr;</span>
                       </span>
@@ -354,7 +354,7 @@ export function FeaturedCarsCarousel({
               <DialogHeader className="border-b border-border/80 pb-3">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <span className="rounded-full bg-[#ffcc00]/20 px-3 py-0.5 text-xs font-black uppercase text-amber-700 dark:text-[#ffcc00]">
+                    <span className="rounded-full bg-[#ffcc00]/20 px-3 py-0.5 text-xs font-black uppercase text-amber-800 dark:text-[#ffcc00]">
                       {selectedCar.type || "Sedan"} &bull; Inspected
                     </span>
                     <DialogTitle className="text-xl sm:text-2xl font-black text-foreground mt-1.5">
@@ -367,7 +367,7 @@ export function FeaturedCarsCarousel({
 
                   <div className="text-right shrink-0">
                     <span className="text-xs font-bold text-muted-foreground block">Rate</span>
-                    <span className="text-lg sm:text-xl font-black text-amber-600 dark:text-[#ffcc00]">
+                    <span className="text-lg sm:text-xl font-black text-amber-800 dark:text-[#ffcc00]">
                       <Money value={selectedCar.price_24_hours ?? 0} />
                     </span>
                     <span className="text-[11px] text-muted-foreground block">/ 24 hours</span>
@@ -477,7 +477,7 @@ export function FeaturedCarsCarousel({
               <div className="rounded-2xl border border-border/90 bg-muted/20 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                    <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                    <Star className="size-3.5 fill-amber-700 text-amber-700 dark:fill-amber-400 dark:text-amber-400" />
                     Verified Client Reviews for this Model
                   </span>
                   {carSpecificReviews.length > 1 && (
@@ -519,7 +519,7 @@ export function FeaturedCarsCarousel({
                           {carSpecificReviews[activeReviewIndex].date}
                         </span>
                       </div>
-                      <div className="flex text-amber-400">
+                      <div className="flex text-amber-700 dark:text-amber-400">
                         {Array.from({ length: carSpecificReviews[activeReviewIndex].rating }).map((_, i) => (
                           <Star key={i} className="size-3 fill-current" />
                         ))}

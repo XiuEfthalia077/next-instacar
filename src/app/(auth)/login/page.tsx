@@ -8,16 +8,11 @@ import { LoginForm } from "@/components/auth/login-form";
 import { readFlash, searchParam } from "@/lib/flash";
 
 export const metadata: Metadata = {
-  title: "Sign In | InstaCar",
+  title: "Sign In",
   description: "Sign in to your InstaCar account to manage bookings, fleet schedules, and rentals.",
 };
 
-/**
- * Split-screen login page (Task 1.5):
- * Left: Visual brand showcase with vehicle graphics and trust badges.
- * Right: High-conversion login form with Email, Password, and Google OAuth.
- */
-export default async function LoginPage({
+async function LoginFormSlot({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -26,8 +21,32 @@ export default async function LoginPage({
   const params = await searchParams;
   const flash = readFlash(params);
   const next = searchParam(params, "next");
+
   return (
-    <div className="min-h-screen w-full grid grid-cols-1 md:grid-cols-12 bg-background font-sans text-foreground">
+    <LoginForm
+      flash={flash.success}
+      errorFlash={flash.error}
+      warningFlash={flash.warning}
+      next={next}
+    />
+  );
+}
+
+/**
+ * Split-screen login page (Task 1.5):
+ * Left: Visual brand showcase with vehicle graphics and trust badges.
+ * Right: High-conversion login form with Email, Password, and Google OAuth.
+ */
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  return (
+    <main
+      id="main-content"
+      className="min-h-screen w-full grid grid-cols-1 md:grid-cols-12 bg-background font-sans text-foreground"
+    >
       {/* ── Left Column: Visual Showcase (Hidden on Small Screens) ── */}
       <div className="relative hidden md:flex md:col-span-6 lg:col-span-7 flex-col justify-between overflow-hidden bg-black p-8 lg:p-12 text-white border-r border-border/60">
         {/* Ambient Glow & Vehicle Backdrop */}
@@ -124,15 +143,10 @@ export default async function LoginPage({
           </div>
 
           <Suspense fallback={<div className="h-72 flex items-center justify-center text-xs text-muted-foreground">Loading authentication form...</div>}>
-            <LoginForm
-              flash={flash.success}
-              errorFlash={flash.error}
-              warningFlash={flash.warning}
-              next={next}
-            />
+            <LoginFormSlot searchParams={searchParams} />
           </Suspense>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

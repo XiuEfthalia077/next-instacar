@@ -45,7 +45,7 @@ export function ContactSection() {
         <div className="grid items-center gap-10 lg:grid-cols-5">
           <div className="lg:col-span-2 space-y-6">
             <div>
-              <span className="text-xs font-black uppercase tracking-wider text-amber-700 dark:text-[#ffcc00]">
+              <span className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">
                 Direct Contact &amp; Support
               </span>
               <h2 className="mt-2 text-3xl font-black tracking-tight text-foreground md:text-5xl">
@@ -60,11 +60,11 @@ export function ContactSection() {
 
             <div className="space-y-4">
               <div className="flex items-center gap-3.5">
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-[#ffcc00]">
-                  <Phone className="size-5 text-amber-600 dark:text-[#ffcc00]" />
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-amber-800 dark:text-[#ffcc00]">
+                  <Phone className="size-5 text-amber-800 dark:text-[#ffcc00]" />
                 </div>
                 <div>
-                  <h6 className="text-xs font-bold text-foreground">Phone &amp; WhatsApp Support</h6>
+                  <h3 className="text-xs font-bold text-foreground">Phone &amp; WhatsApp Support</h3>
                   <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-muted-foreground">
                     <a href="tel:09915907335" className="hover:text-foreground transition-colors">
                       0991 590 7335
@@ -78,11 +78,11 @@ export function ContactSection() {
               </div>
 
               <div className="flex items-center gap-3.5">
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-[#ffcc00]">
-                  <MapPin className="size-5 text-amber-600 dark:text-[#ffcc00]" />
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-amber-800 dark:text-[#ffcc00]">
+                  <MapPin className="size-5 text-amber-800 dark:text-[#ffcc00]" />
                 </div>
                 <div>
-                  <h6 className="text-xs font-bold text-foreground">Main Dispatch &amp; Pickup Hub</h6>
+                  <h3 className="text-xs font-bold text-foreground">Main Dispatch &amp; Pickup Hub</h3>
                   <span className="text-sm font-semibold text-muted-foreground">
                     Pandac, Pavia, 5001 Iloilo, Philippines
                   </span>
@@ -90,11 +90,11 @@ export function ContactSection() {
               </div>
 
               <div className="flex items-center gap-3.5">
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-[#ffcc00]">
-                  <Clock className="size-5 text-amber-600 dark:text-[#ffcc00]" />
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-amber-800 dark:text-[#ffcc00]">
+                  <Clock className="size-5 text-amber-800 dark:text-[#ffcc00]" />
                 </div>
                 <div>
-                  <h6 className="text-xs font-bold text-foreground">Operating Dispatch Hours</h6>
+                  <h3 className="text-xs font-bold text-foreground">Operating Dispatch Hours</h3>
                   <span className="text-sm font-semibold text-muted-foreground">
                     Monday to Sunday: 8:00 AM – 8:00 PM
                   </span>
@@ -106,7 +106,7 @@ export function ContactSection() {
           <div className="lg:col-span-3">
             <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 text-card-foreground shadow-sm">
               <h4 className="mb-5 text-base sm:text-lg font-black text-foreground flex items-center gap-2">
-                <Mail className="size-5 text-amber-600 dark:text-[#ffcc00]" />
+                <Mail className="size-5 text-amber-800 dark:text-[#ffcc00]" />
                 Send Us a Direct Message
               </h4>
 
@@ -226,7 +226,7 @@ export function ContactSection() {
                 {state.error ? (
                   <p
                     role="alert"
-                    className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-500"
+                    className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-700 dark:text-rose-400"
                   >
                     {state.error}
                   </p>
@@ -235,7 +235,7 @@ export function ContactSection() {
                 {state.success ? (
                   <p
                     role="status"
-                    className="mt-4 rounded-xl border border-[#ffcc00]/40 bg-[#ffcc00]/10 px-4 py-3 text-xs font-bold text-amber-600 dark:text-[#ffcc00]"
+                    className="mt-4 rounded-xl border border-[#ffcc00]/40 bg-[#ffcc00]/10 px-4 py-3 text-xs font-bold text-amber-800 dark:text-[#ffcc00]"
                   >
                     {state.success}
                   </p>

@@ -189,7 +189,7 @@ export function Sidebar({
           </Link>
         </div>
 
-        <nav className="flex-1">
+        <nav aria-label="Sidebar navigation" className="flex-1">
           {groups.map((group) => (
             <div key={group.section ?? group.items[0]?.label}>
               {group.section ? (

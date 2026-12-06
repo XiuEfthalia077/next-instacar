@@ -6,7 +6,7 @@ import { AuthFrame } from "@/components/auth/auth-frame";
 import { AcceptTermsForm } from "@/components/auth/accept-terms-form";
 
 export const metadata: Metadata = {
-  title: "Accept Terms of Service & Privacy Policy | InstaCar",
+  title: "Accept Terms of Service & Privacy Policy",
   description: "Review and accept InstaCar's updated terms of service and privacy policy to continue.",
 };
 

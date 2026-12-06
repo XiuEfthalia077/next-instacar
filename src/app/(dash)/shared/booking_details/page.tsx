@@ -319,7 +319,7 @@ export default async function SharedBookingDetailsPage({
             <div className="border-t border-border bg-card p-4 md:p-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 p-4">
                 <div className="flex items-start gap-3">
-                  <div className="size-10 rounded-xl bg-[#ffcc00]/10 text-[#ffcc00] flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="size-10 rounded-xl bg-[#ffcc00]/10 text-amber-800 dark:text-[#ffcc00] flex items-center justify-center shrink-0 mt-0.5">
                     {isDelivery ? <Truck className="size-5" /> : <MapPin className="size-5" />}
                   </div>
                   <div>
@@ -375,7 +375,7 @@ export default async function SharedBookingDetailsPage({
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 mb-2">
                   <div className="flex items-center gap-2.5">
-                    <Clock className="size-5 text-amber-500 shrink-0" />
+                    <Clock className="size-5 text-amber-800 dark:text-amber-400 shrink-0" />
                     <div>
                       <p className="text-xs font-bold text-foreground">Pending ID Verification</p>
                       <p className="text-[11px] text-muted-foreground">Review uploaded documents below before vehicle handover.</p>

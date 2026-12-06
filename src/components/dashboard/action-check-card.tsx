@@ -104,18 +104,18 @@ export function ActionCheckCard({
         className={cn(
           "mt-2 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold",
           item.badgeTone === "danger"
-            ? "border border-rose-500/30 bg-rose-500/10 text-rose-300"
+            ? "border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
             : item.badgeTone === "urgent"
-              ? "border border-amber-500/30 bg-amber-500/10 text-amber-300"
-              : "border border-sky-500/30 bg-sky-500/10 text-sky-300",
+              ? "border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+              : "border border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300",
         )}
       >
         {item.badgeTone === "danger" ? (
-          <TriangleAlert className="size-3.5 shrink-0 text-rose-400" />
+          <TriangleAlert className="size-3.5 shrink-0 text-rose-700 dark:text-rose-400" />
         ) : item.badgeTone === "urgent" ? (
-          <AlertCircle className="size-3.5 shrink-0 text-amber-400" />
+          <AlertCircle className="size-3.5 shrink-0 text-amber-800 dark:text-amber-400" />
         ) : (
-          <Clock className="size-3.5 shrink-0 text-sky-400" />
+          <Clock className="size-3.5 shrink-0 text-sky-700 dark:text-sky-400" />
         )}
         <span className="font-black uppercase tracking-wide text-[10px] sm:text-[11px] shrink-0">
           {item.badgeLabel}
@@ -150,10 +150,10 @@ export function ActionCheckCard({
             className={cn(
               "flex size-10 shrink-0 items-center justify-center rounded-xl font-bold shadow-xs",
               hasUrgent
-                ? "bg-rose-500/20 text-rose-400"
+                ? "bg-rose-500/20 text-rose-700 dark:text-rose-400"
                 : hasTomorrow
-                  ? "bg-amber-500/20 text-amber-400"
-                  : "bg-emerald-500/20 text-emerald-400",
+                  ? "bg-amber-500/20 text-amber-800 dark:text-amber-400"
+                  : "bg-emerald-500/20 text-emerald-800 dark:text-emerald-400",
             )}
           >
             {hasUrgent ? (
@@ -165,9 +165,9 @@ export function ActionCheckCard({
             )}
           </span>
           <div className="min-w-0">
-            <h3 className="font-extrabold text-sm sm:text-base text-foreground tracking-tight flex items-center gap-2">
+            <h2 className="font-extrabold text-sm sm:text-base text-foreground tracking-tight flex items-center gap-2">
               <span>{title}</span>
-            </h3>
+            </h2>
             <p className="text-xs text-muted-foreground truncate max-w-xl">
               {description}
             </p>
@@ -180,7 +180,7 @@ export function ActionCheckCard({
             <button
               type="button"
               onClick={() => setOpenAll(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/50 bg-rose-500/20 px-3 py-1 text-xs font-black text-rose-400 hover:bg-rose-500/30 transition cursor-pointer shadow-xs active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/50 bg-rose-500/20 px-3 py-1 text-xs font-black text-rose-700 dark:text-rose-400 hover:bg-rose-500/30 transition cursor-pointer shadow-xs active:scale-95"
             >
               <span>{urgentItems.length} Urgent</span>
               <ChevronRight className="size-3.5 stroke-[3]" />
@@ -189,13 +189,13 @@ export function ActionCheckCard({
             <button
               type="button"
               onClick={() => setOpenAll(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/20 px-3 py-1 text-xs font-black text-amber-300 hover:bg-amber-500/30 transition cursor-pointer shadow-xs active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/20 px-3 py-1 text-xs font-black text-amber-800 dark:text-amber-300 hover:bg-amber-500/30 transition cursor-pointer shadow-xs active:scale-95"
             >
               <span>{tomorrowItems.length} Tomorrow</span>
               <ChevronRight className="size-3.5 stroke-[3]" />
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-400 shadow-xs">
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-400 shadow-xs">
               <CheckCircle2 className="size-3.5" />
               All Clear
             </span>
@@ -221,7 +221,7 @@ export function ActionCheckCard({
             <button
               type="button"
               onClick={() => setOpenAll(true)}
-              className="w-full mt-2 flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/40 hover:bg-[#ffcc00]/15 hover:border-[#ffcc00] hover:text-[#b38a00] dark:hover:text-[#ffcc00] px-3.5 py-2.5 text-xs font-bold text-foreground transition-all cursor-pointer shadow-xs active:scale-[0.99] group"
+              className="w-full mt-2 flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/40 hover:bg-[#ffcc00]/15 hover:border-[#ffcc00] hover:text-amber-800 dark:hover:text-[#ffcc00] px-3.5 py-2.5 text-xs font-bold text-foreground transition-all cursor-pointer shadow-xs active:scale-[0.99] group"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-foreground/10 text-[11px] font-black group-hover:bg-[#ffcc00] group-hover:text-black transition-colors">
@@ -236,7 +236,7 @@ export function ActionCheckCard({
                   )}
                 </span>
               </div>
-              <span className="shrink-0 whitespace-nowrap text-[#b38a00] dark:text-[#ffcc00] font-black text-xs flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+              <span className="shrink-0 whitespace-nowrap text-amber-800 dark:text-[#ffcc00] font-black text-xs flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                 <span>Open Checklist</span>
                 <span>&rarr;</span>
               </span>
@@ -254,10 +254,10 @@ export function ActionCheckCard({
                 className={cn(
                   "flex size-9 items-center justify-center rounded-xl",
                   hasUrgent
-                    ? "bg-rose-500/20 text-rose-400"
+                    ? "bg-rose-500/20 text-rose-700 dark:text-rose-400"
                     : hasTomorrow
-                      ? "bg-amber-500/20 text-amber-400"
-                      : "bg-emerald-500/20 text-emerald-400",
+                      ? "bg-amber-500/20 text-amber-800 dark:text-amber-400"
+                      : "bg-emerald-500/20 text-emerald-800 dark:text-emerald-400",
                 )}
               >
                 {hasUrgent ? (
@@ -290,7 +290,7 @@ export function ActionCheckCard({
 
             {urgentItems.length > 0 ? (
               <div className="space-y-2">
-                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
                   <TriangleAlert className="size-3.5" />
                   Urgent Actions ({urgentItems.length})
                 </p>
@@ -300,7 +300,7 @@ export function ActionCheckCard({
 
             {tomorrowItems.length > 0 ? (
               <div className="space-y-2">
-                <p className="px-1 pt-1 text-[11px] font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                <p className="px-1 pt-1 text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 flex items-center gap-1.5">
                   <Clock className="size-3.5" />
                   Upcoming for Tomorrow ({tomorrowItems.length})
                 </p>

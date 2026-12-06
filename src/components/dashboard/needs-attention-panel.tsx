@@ -77,7 +77,7 @@ export function NeedsAttentionPanel({
     <div className="mb-6 overflow-hidden rounded-3xl border border-amber-500/40 bg-gradient-to-br from-amber-500/10 via-card to-card p-5 md:p-6 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-500 shadow-xs">
+          <div className="flex size-10 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-800 dark:text-amber-400 shadow-xs">
             <TriangleAlert className="size-5" />
           </div>
           <div>
@@ -87,7 +87,7 @@ export function NeedsAttentionPanel({
               </h3>
               <Badge
                 variant="outline"
-                className="border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-black text-amber-500"
+                className="border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-black text-amber-800 dark:text-amber-400"
               >
                 {activeItems.length} {activeItems.length === 1 ? "Action" : "Actions"} Required
               </Badge>
@@ -109,7 +109,7 @@ export function NeedsAttentionPanel({
             variant="outline"
             size="sm"
             onClick={() => setIsExpanded((prev) => !prev)}
-            className="rounded-xl border-amber-500/30 bg-amber-500/10 text-xs font-bold text-amber-400 hover:bg-amber-500/20 hover:text-amber-300 transition-all min-h-[38px] shrink-0"
+            className="rounded-xl border-amber-500/30 bg-amber-500/10 text-xs font-bold text-amber-800 hover:bg-amber-500/20 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-300 transition-all min-h-[38px] shrink-0"
           >
             {isExpanded ? (
               <>
@@ -146,8 +146,8 @@ export function NeedsAttentionPanel({
                   className={cn(
                     "flex size-9 shrink-0 items-center justify-center rounded-xl font-black text-xs",
                     isUrgent
-                      ? "bg-rose-500/20 text-rose-500"
-                      : "bg-amber-500/20 text-amber-500",
+                      ? "bg-rose-500/20 text-rose-700 dark:text-rose-400"
+                      : "bg-amber-500/20 text-amber-800 dark:text-amber-400",
                   )}
                 >
                   <AlertCircle className="size-4" />
@@ -159,8 +159,8 @@ export function NeedsAttentionPanel({
                       className={cn(
                         "rounded-md px-2 py-0.5 text-[11px] font-black uppercase tracking-wider",
                         isRelease
-                          ? "bg-amber-500/20 text-amber-500 border border-amber-500/30"
-                          : "bg-rose-500/20 text-rose-500 border border-rose-500/30",
+                          ? "bg-amber-500/20 text-amber-800 dark:text-amber-400 border border-amber-500/30"
+                          : "bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/30",
                       )}
                     >
                       {isRelease ? "Overdue for Release" : "Overdue for Return"}
@@ -177,7 +177,9 @@ export function NeedsAttentionPanel({
                   <p
                     className={cn(
                       "text-xs font-extrabold",
-                      isUrgent ? "text-rose-400" : "text-amber-400",
+                      isUrgent
+                        ? "text-rose-700 dark:text-rose-400"
+                        : "text-amber-800 dark:text-amber-400",
                     )}
                   >
                     {item.alert.message}
@@ -240,7 +242,7 @@ export function NeedsAttentionPanel({
             variant="ghost"
             size="sm"
             onClick={() => setIsExpanded((prev) => !prev)}
-            className="font-black text-[#ffcc00] hover:text-[#ffd633] hover:bg-[#ffcc00]/10 rounded-xl min-h-[36px]"
+            className="font-black text-amber-800 hover:text-amber-900 dark:text-[#ffcc00] dark:hover:text-[#ffd633] hover:bg-[#ffcc00]/10 rounded-xl min-h-[36px]"
           >
             {isExpanded ? (
               <>

@@ -26,7 +26,7 @@ export function StatsStrip({ stats }: { stats: SiteStats }) {
       <div className="mx-auto w-full max-w-[1320px] px-4">
         <div className="grid items-center rounded-3xl border border-border bg-card p-6 shadow-sm md:grid-cols-3 md:p-10">
           <div className="mb-4 text-center md:mb-0">
-            <h3 className="text-4xl font-black text-amber-600 dark:text-[#ffcc00] lg:text-5xl">
+            <h3 className="text-4xl font-black text-amber-800 dark:text-[#ffcc00] lg:text-5xl">
               {formatCount(satisfiedRenters)}+
             </h3>
             <p className="mt-1 text-xs sm:text-sm font-semibold text-muted-foreground">
@@ -42,7 +42,7 @@ export function StatsStrip({ stats }: { stats: SiteStats }) {
             </p>
           </div>
           <div className="text-center">
-            <h3 className="text-4xl font-black text-amber-600 dark:text-[#ffcc00] lg:text-5xl">
+            <h3 className="text-4xl font-black text-amber-800 dark:text-[#ffcc00] lg:text-5xl">
               {formatCount(stats.total_cars)}
             </h3>
             <p className="mt-1 text-xs sm:text-sm font-semibold text-muted-foreground">

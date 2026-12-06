@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, CarFront, Lock, ShieldCheck } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | InstaCar",
+  title: "Privacy Policy",
   description: "Privacy policy and personal data processing practices for InstaCar car rental services.",
 };
 

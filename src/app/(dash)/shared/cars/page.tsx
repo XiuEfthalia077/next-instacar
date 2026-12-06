@@ -285,7 +285,7 @@ export default async function SharedCarsPage({
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/40">
                       <Link
                         href={`/shared/my_car_schedules?car_id=${car.id}`}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ffcc00] hover:underline min-h-[36px]"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-[#ffcc00] hover:underline min-h-[36px]"
                       >
                         <CalendarClock className="size-3.5" />
                         <span>Schedules</span>
@@ -411,7 +411,7 @@ export default async function SharedCarsPage({
                       <td className="px-3 py-3.5">
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-1 text-neutral-900 dark:text-neutral-100 font-semibold">
-                            <Cog className="size-3.5 text-amber-500 shrink-0" />
+                            <Cog className="size-3.5 text-amber-800 dark:text-amber-400 shrink-0" />
                             <span>{car.transmission || "Automatic"}</span>
                           </div>
                           <div className="flex items-center gap-1 text-muted-foreground text-[11px]">

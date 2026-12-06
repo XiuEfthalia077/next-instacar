@@ -229,6 +229,7 @@ export default async function AdminUsersPage({
           icon={Users}
           title={`No ${rolePlural} found.`}
           description={`Click Add New ${roleLabel} to create one.`}
+          headingLevel="h2"
           className="rounded-2xl border border-dashed border-border bg-card p-5"
         />
       ) : (
@@ -248,12 +249,12 @@ export default async function AdminUsersPage({
                       <UserRound className="size-5" />
                     </span>
                     <div className="min-w-0 flex-1 overflow-hidden">
-                      <h3
+                      <h2
                         className="truncate text-base font-bold text-foreground"
                         title={user.name}
                       >
                         {user.name}
-                      </h3>
+                      </h2>
                       <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#ffcc00]/15 px-2.5 py-[3px] text-[0.72rem] font-semibold capitalize tracking-wide text-[#926c00] dark:bg-[#ffcc00]/12 dark:text-[#ffcc00]">
                         <ShieldCheck className="size-3" />
                         {role}

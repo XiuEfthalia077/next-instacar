@@ -96,7 +96,7 @@ export function TodayScheduleCard({
         icon={Clock}
         className={cn("mb-4", className)}
         actions={
-          <span className="rounded-full bg-[#ffcc00]/15 px-3 py-1 text-xs font-bold text-[#b38a00] dark:text-[#ffd700]">
+          <span className="rounded-full bg-[#ffcc00]/15 px-3 py-1 text-xs font-bold text-amber-800 dark:text-[#ffd700]">
             {schedule.length} item{schedule.length === 1 ? "" : "s"}
           </span>
         }
@@ -117,7 +117,7 @@ export function TodayScheduleCard({
                 <button
                   type="button"
                   onClick={() => setOpenAll(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-4 py-2 text-xs font-bold text-foreground transition-all hover:border-[#ffcc00] hover:bg-[#ffcc00]/10 hover:text-[#b38a00] active:scale-95 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-4 py-2 text-xs font-bold text-foreground transition-all hover:border-[#ffcc00] hover:bg-[#ffcc00]/10 hover:text-amber-800 dark:hover:text-[#ffcc00] active:scale-95 cursor-pointer"
                 >
                   View All ({schedule.length} Bookings) &rarr;
                 </button>
@@ -132,7 +132,7 @@ export function TodayScheduleCard({
         <DialogContent className="max-w-2xl max-h-[85vh] p-6">
           <DialogHeader>
             <div className="flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-[#ffcc00]/15 text-[#b38a00] dark:text-[#ffd700]">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-[#ffcc00]/15 text-amber-800 dark:text-[#ffd700]">
                 <Clock className="size-4" />
               </span>
               <div>

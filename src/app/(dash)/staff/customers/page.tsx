@@ -18,7 +18,7 @@ import { SectionCard } from "@/components/common/section-card";
 import { StatCard } from "@/components/common/stat-card";
 import { ViewCustomerDocumentsDialog } from "@/components/admin/user-dialogs";
 import { getSupabase, requireRole } from "@/lib/auth";
-import { customerDirectory, listUsers } from "@/lib/data/users";
+import { customerDirectory } from "@/lib/data/users";
 import { formatDate } from "@/lib/datetime";
 import { readFlash, searchParam } from "@/lib/flash";
 import { BUCKETS, signedFileUrls } from "@/lib/storage";
@@ -37,26 +37,8 @@ export default async function StaffCustomersPage({
   const flash = readFlash(params);
   const search = searchParam(params, "search");
 
-  // Fetch customers via customerDirectory RPC or users table fallback
-  let directory = await customerDirectory(session, search);
-
-  if (directory.length === 0 && !search) {
-    const { rows } = await listUsers(session, { role: "user", perPage: 100 });
-    directory = rows.map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      phone: u.phone,
-      total_bookings: 0,
-      active_bookings: 0,
-      total_spent: 0,
-      last_booking: null,
-      id_verified: u.id_verified,
-      primary_id_url: u.primary_id_url,
-      secondary_id_url: u.secondary_id_url,
-      proof_of_billing_url: u.proof_of_billing_url,
-    }));
-  }
+  // Fetch customers with branch-scoped booking aggregates
+  const directory = await customerDirectory(session, search);
 
   const totalCustomers = directory.length;
   const activeCustomers = directory.filter((c) => c.active_bookings > 0).length;

@@ -35,16 +35,16 @@ export function SiteNavbar({ session }: { session?: AppSession | null }) {
             title={isLoggedIn ? "Go to your dashboard" : "InstaCar Home"}
           >
             <span>Insta</span>
-            <span className="text-[#ffcc00]">Car</span>
+            <span className="text-amber-800 dark:text-[#ffcc00]">Car</span>
             <span className="size-1.5 rounded-full bg-[#ffcc00] inline-block mb-1" />
           </Link>
 
           {/* Right: Header Navigation Elements (Responsive across iPod/Mobile, Tablet, and Desktop) */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <nav aria-label="Primary navigation" className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Contact Us Link: visible on Tablet & Desktop (>= md), hidden on Mobile/iPod to prevent overflow */}
             <Link
               href="/#contact"
-              className="hidden md:inline-flex text-xs sm:text-sm font-bold text-foreground/80 hover:text-[#ffcc00] transition-colors px-2 py-1.5 rounded-lg hover:bg-muted/50 whitespace-nowrap"
+              className="hidden md:inline-flex text-xs sm:text-sm font-bold text-foreground/80 hover:text-amber-800 dark:hover:text-[#ffcc00] transition-colors px-2 py-1.5 rounded-lg hover:bg-muted/50 whitespace-nowrap"
             >
               Contact Us
             </Link>
@@ -82,7 +82,7 @@ export function SiteNavbar({ session }: { session?: AppSession | null }) {
                 </Link>
               </>
             )}
-          </div>
+          </nav>
         </div>
       </div>
     </header>

@@ -39,7 +39,17 @@ function isProtectedPath(pathname: string) {
   );
 }
 
+const STAFF_RESTRICTED_SHARED_PATHS = ["/shared/my_car_schedules"];
+
 function roleCanVisit(role: UserRole, pathname: string) {
+  if (
+    role === "staff" &&
+    STAFF_RESTRICTED_SHARED_PATHS.some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`),
+    )
+  ) {
+    return false;
+  }
   return ROLE_ROOTS[role].some(
     (root) => pathname === root || pathname.startsWith(`${root}/`),
   );

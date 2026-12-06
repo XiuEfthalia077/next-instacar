@@ -28,299 +28,31 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/common/date-picker";
 import { TimePicker } from "@/components/common/time-picker";
 import { CarImage } from "@/components/marketing/car-image";
-import { manilaToday, wallClockTimestamp } from "@/lib/datetime";
-import { getRateName } from "@/lib/pricing";
 import { carImageUrl } from "@/lib/storage";
-import type { BlockedRange } from "@/components/common/availability-calendar";
 import { cn } from "@/lib/utils";
+import {
+  addDays,
+  calculateRentalDuration,
+  deriveVehicleTypeOptions,
+  getDefaultSearchDates,
+  type FleetCarSummary,
+  type VehicleTypeOption,
+} from "@/lib/fleet-filters";
 
-export type BlockedTimeRange = BlockedRange & {
-  pickupTime?: string | null;
-  returnTime?: string | null;
-};
-
-export interface VehicleTypeOption {
-  value: string;
-  label: string;
-  seatsLabel: string;
-}
-
-export interface FleetCarSummary {
-  type?: string | null;
-  brand?: string | null;
-  model?: string | null;
-  capacity?: number | null;
-  image_path?: string | null;
-}
-
-const STANDARD_VEHICLE_CATEGORIES: Array<{
-  value: string;
-  label: string;
-  defaultSeats: string;
-}> = [
-  { value: "Hatchback", label: "Hatchback", defaultSeats: "4–5 Seats" },
-  { value: "Sedan", label: "Sedan", defaultSeats: "5 Seats" },
-  { value: "MPV", label: "MPV", defaultSeats: "7 Seats" },
-  { value: "SUV", label: "SUV", defaultSeats: "7 Seats" },
-  { value: "Van", label: "Van", defaultSeats: "12–15 Seats" },
-  { value: "Pickup", label: "Pickup", defaultSeats: "5 Seats" },
-];
-
-/**
- * Pure date helper: adds `days` calendar days to a `YYYY-MM-DD` string.
- */
-export function addDays(dateStr: string, days: number): string {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const utc = Date.UTC(y, (m || 1) - 1, (d || 1) + days);
-  return new Date(utc).toISOString().slice(0, 10);
-}
-
-/**
- * Smart pre-filled default search dates (tomorrow -> day after tomorrow, 09:00 -> 09:00).
- */
-export function getDefaultSearchDates(): {
-  pickupDate: string;
-  returnDate: string;
-  pickupTime: string;
-  returnTime: string;
-} {
-  const today = manilaToday();
-  const pickupDate = addDays(today, 1);
-  const returnDate = addDays(today, 2);
-  return {
-    pickupDate,
-    returnDate,
-    pickupTime: "09:00",
-    returnTime: "09:00",
-  };
-}
-
-/**
- * Normalizes a car's database `type` (including legacy "MPV / Van" and "Pickup Truck")
- * into discrete customer-facing categories.
- */
-export function resolveCarCategory(car: FleetCarSummary): string {
-  const raw = (car.type || "").trim();
-  const lower = raw.toLowerCase();
-
-  if (!lower) return "Sedan";
-  if (lower.includes("pickup")) return "Pickup";
-  if (lower === "mpv / van" || lower === "mpv/van") {
-    const cap = Number(car.capacity ?? 0);
-    const modelLower = (car.model || "").toLowerCase();
-    if (
-      cap >= 10 ||
-      modelLower.includes("urvan") ||
-      modelLower.includes("hiace") ||
-      modelLower.includes("van")
-    ) {
-      return "Van";
-    }
-    return "MPV";
-  }
-  if (lower.includes("hatchback")) return "Hatchback";
-  if (lower.includes("sedan")) return "Sedan";
-  if (lower.includes("mpv")) return "MPV";
-  if (lower.includes("van")) return "Van";
-  if (lower.includes("suv")) return "SUV";
-
-  return raw;
-}
-
-/**
- * Checks whether a car matches a selected category filter.
- */
-export function matchesVehicleType(car: FleetCarSummary, selectedType: string): boolean {
-  if (!selectedType || selectedType === "All") return true;
-  const filterLower = selectedType.trim().toLowerCase();
-  const resolved = resolveCarCategory(car).toLowerCase();
-  if (resolved === filterLower) return true;
-
-  const rawLower = (car.type || "").trim().toLowerCase();
-  if (filterLower === "pickup" && rawLower.includes("pickup")) return true;
-  return rawLower === filterLower;
-}
-
-/**
- * Derives Step 1 category options with seating capacity labels from the active fleet.
- */
-export function deriveVehicleTypeOptions(cars?: FleetCarSummary[]): VehicleTypeOption[] {
-  if (!cars || cars.length === 0) {
-    return [
-      { value: "All", label: "All Cars", seatsLabel: "4–15 Seats" },
-      ...STANDARD_VEHICLE_CATEGORIES.map((c) => ({
-        value: c.value,
-        label: c.label,
-        seatsLabel: c.defaultSeats,
-      })),
-    ];
-  }
-
-  const capacitiesByType = new Map<string, number[]>();
-  const allCapacities: number[] = [];
-
-  for (const car of cars) {
-    const cap = Number(car.capacity ?? 0);
-    if (cap > 0) allCapacities.push(cap);
-    const cat = resolveCarCategory(car);
-    const existing = capacitiesByType.get(cat) ?? [];
-    if (cap > 0) existing.push(cap);
-    capacitiesByType.set(cat, existing);
-  }
-
-  const formatSeats = (caps: number[], fallback: string): string => {
-    if (caps.length === 0) return fallback;
-    const min = Math.min(...caps);
-    const max = Math.max(...caps);
-    return min === max ? `${min} Seats` : `${min}–${max} Seats`;
-  };
-
-  const options: VehicleTypeOption[] = [
-    {
-      value: "All",
-      label: "All Cars",
-      seatsLabel: formatSeats(allCapacities, "All Capacities"),
-    },
-  ];
-
-  const seen = new Set<string>(["All"]);
-  for (const std of STANDARD_VEHICLE_CATEGORIES) {
-    const caps = capacitiesByType.get(std.value);
-    if (caps !== undefined) {
-      seen.add(std.value);
-      options.push({
-        value: std.value,
-        label: std.label,
-        seatsLabel: formatSeats(caps, std.defaultSeats),
-      });
-    }
-  }
-
-  for (const [cat, caps] of capacitiesByType.entries()) {
-    if (seen.has(cat)) continue;
-    seen.add(cat);
-    options.push({
-      value: cat,
-      label: cat,
-      seatsLabel: formatSeats(caps, "5 Seats"),
-    });
-  }
-
-  return options;
-}
-
-/**
- * Always returns `All Cars` + the 6 core quick-category tiles for the Screen 1 "Our Fleet" strip
- * using fleet-derived seat ranges when available.
- */
-export function deriveHeroFleetTiles(
-  cars?: FleetCarSummary[],
-  includeAll = true,
-): VehicleTypeOption[] {
-  const derived = deriveVehicleTypeOptions(cars);
-  const byValue = new Map(derived.map((o) => [o.value.toLowerCase(), o]));
-  const allOption = byValue.get("all") ?? {
-    value: "All",
-    label: "All Cars",
-    seatsLabel: "4–15 Seats",
-  };
-
-  const sixCategories = STANDARD_VEHICLE_CATEGORIES.map((std) => {
-    const match = byValue.get(std.value.toLowerCase());
-    return {
-      value: std.value,
-      label: std.label,
-      seatsLabel: match ? match.seatsLabel : std.defaultSeats,
-    };
-  });
-
-  return includeAll ? [allOption, ...sixCategories] : sixCategories;
-}
-
-export interface RentalDurationSummary {
-  valid: boolean;
-  totalHours: number;
-  label: string;
-  tierLabel: string;
-  error?: string;
-}
-
-/**
- * Calculates total rental duration from pick-up and return date + time.
- */
-export function calculateRentalDuration(
-  pickupDate?: string,
-  pickupTime?: string,
-  returnDate?: string,
-  returnTime?: string,
-): RentalDurationSummary | null {
-  if (!pickupDate || !returnDate) return null;
-
-  const startMs = wallClockTimestamp(pickupDate, pickupTime || "09:00");
-  const endMs = wallClockTimestamp(returnDate, returnTime || "09:00");
-  const diffMs = endMs - startMs;
-
-  if (!Number.isFinite(diffMs) || diffMs <= 0) {
-    return {
-      valid: false,
-      totalHours: 0,
-      label: "Invalid duration",
-      tierLabel: "",
-      error: "Return date & time must be after pick-up date & time.",
-    };
-  }
-
-  const totalMinutes = Math.round(diffMs / 60_000);
-  const totalHours = Math.round((totalMinutes / 60) * 100) / 100;
-  const days = Math.floor(totalMinutes / (24 * 60));
-  const remainingMinutesAfterDays = totalMinutes % (24 * 60);
-  const hours = Math.floor(remainingMinutesAfterDays / 60);
-  const minutes = remainingMinutesAfterDays % 60;
-
-  const parts: string[] = [];
-  if (days > 0) parts.push(`${days} ${days === 1 ? "Day" : "Days"}`);
-  if (hours > 0) parts.push(`${hours} ${hours === 1 ? "Hour" : "Hours"}`);
-  if (minutes > 0 && days === 0) parts.push(`${minutes} Min${minutes === 1 ? "" : "s"}`);
-
-  const hoursSummary =
-    totalMinutes % 60 === 0
-      ? `${Math.round(totalHours)} ${Math.round(totalHours) === 1 ? "Hour" : "Hours"}`
-      : `${totalHours.toFixed(1)} Hours`;
-
-  const label =
-    days > 0 ? `${parts.join(" ")} (${hoursSummary})` : parts.join(" ") || hoursSummary;
-
-  return {
-    valid: true,
-    totalHours,
-    label,
-    tierLabel: getRateName(totalHours),
-  };
-}
-
-/**
- * Checks if a requested pick-up/return window overlaps any blocked booking or schedule,
- * respecting pickup & return times on boundary dates.
- */
-export function hasBlockedRangeConflict(
-  ranges: BlockedTimeRange[],
-  pickupDate: string,
-  pickupTime?: string | null,
-  returnDate?: string,
-  returnTime?: string | null,
-): boolean {
-  if (!pickupDate || !returnDate || ranges.length === 0) return false;
-
-  const reqStart = wallClockTimestamp(pickupDate, pickupTime || "00:00:00");
-  const reqEnd = wallClockTimestamp(returnDate, returnTime || "23:59:59");
-
-  return ranges.some((r) => {
-    const bStart = wallClockTimestamp(r.start, r.pickupTime || "00:00:00");
-    const bEnd = wallClockTimestamp(r.end, r.returnTime || "23:59:59");
-    return reqStart < bEnd && reqEnd > bStart;
-  });
-}
+export {
+  addDays,
+  calculateRentalDuration,
+  deriveHeroFleetTiles,
+  deriveVehicleTypeOptions,
+  getDefaultSearchDates,
+  hasBlockedRangeConflict,
+  matchesVehicleType,
+  resolveCarCategory,
+  type BlockedTimeRange,
+  type FleetCarSummary,
+  type RentalDurationSummary,
+  type VehicleTypeOption,
+} from "@/lib/fleet-filters";
 
 /**
  * Screen 1 Hero Banner Card + 3-Badge Trust Strip (shared across /, /availability, /user/cars).
@@ -375,7 +107,7 @@ export function ExploreHeroBanner({
           {/* Left Copy & Book Now Pill CTA */}
           <div className="md:col-span-7 text-left space-y-3.5">
             <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-foreground leading-[1.1]">
-              <span className="text-amber-500 dark:text-[#ffcc00]">Book Now</span>
+              <span className="text-amber-800 dark:text-[#ffcc00]">Book Now</span>
               <br />
               Rent a Car for Your Next Trip
             </h1>
@@ -412,7 +144,10 @@ export function ExploreHeroBanner({
               <CarImage
                 src={heroImageUrl}
                 alt={featuredLabel}
-                className="size-full object-cover"
+                fill
+                sizes="(max-width: 767px) 92vw, (max-width: 1320px) 40vw, 520px"
+                priority
+                className="object-cover"
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
               <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] font-bold text-white">
@@ -428,7 +163,7 @@ export function ExploreHeroBanner({
 
       {/* 3-Badge Trust Strip (Visible on Mobile & Desktop) */}
       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ffcc00]/50 bg-[#ffcc00]/15 px-3.5 py-1.5 text-[11px] sm:text-xs font-black text-amber-700 dark:text-[#ffcc00] shadow-xs">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ffcc00]/50 bg-[#ffcc00]/15 px-3.5 py-1.5 text-[11px] sm:text-xs font-black text-amber-800 dark:text-[#ffcc00] shadow-xs">
           <Sparkles className="size-3.5 shrink-0" />
           <span>
             {totalFleetCount > 0
@@ -438,12 +173,12 @@ export function ExploreHeroBanner({
         </span>
 
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs">
-          <ShieldCheck className="size-3.5 shrink-0 text-[#ffcc00]" />
+          <ShieldCheck className="size-3.5 shrink-0 text-amber-800 dark:text-[#ffcc00]" />
           <span>LTFRB/LTO Compliant</span>
         </span>
 
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs">
-          <Users className="size-3.5 shrink-0 text-[#ffcc00]" />
+          <Users className="size-3.5 shrink-0 text-amber-800 dark:text-[#ffcc00]" />
           <span>Self-Drive &amp; With Driver</span>
         </span>
       </div>
@@ -480,7 +215,7 @@ export function OurFleetCategoryStrip({
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
-          <Car className="size-4 text-[#ffcc00]" />
+          <Car className="size-4 text-amber-800 dark:text-[#ffcc00]" />
           <span>Our Fleet</span>
         </h2>
 
@@ -488,7 +223,7 @@ export function OurFleetCategoryStrip({
           <Link
             href={viewAllHref}
             onClick={onViewAllClick}
-            className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-[#ffcc00] hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 dark:text-[#ffcc00] hover:underline"
           >
             <span>View All</span>
             <ArrowRight className="size-3.5" />
@@ -497,7 +232,7 @@ export function OurFleetCategoryStrip({
           <button
             type="button"
             onClick={onViewAllClick}
-            className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-[#ffcc00] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 dark:text-[#ffcc00] hover:underline cursor-pointer"
           >
             <span>View All</span>
             <ArrowRight className="size-3.5" />
@@ -522,7 +257,7 @@ export function OurFleetCategoryStrip({
                   "mb-1 flex size-8 items-center justify-center rounded-lg transition-colors",
                   isSelected
                     ? "bg-[#ffcc00] text-black"
-                    : "bg-[#ffcc00]/15 text-amber-600 dark:text-[#ffcc00] group-hover:bg-[#ffcc00] group-hover:text-black",
+                    : "bg-[#ffcc00]/15 text-amber-800 dark:text-[#ffcc00] group-hover:bg-[#ffcc00] group-hover:text-black",
                 )}
               >
                 <Car className="size-4" />
@@ -615,7 +350,7 @@ export function NoVehiclesAvailableState({
         className,
       )}
     >
-      <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-amber-600 dark:text-[#ffcc00]">
+      <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#ffcc00]/15 text-amber-800 dark:text-[#ffcc00]">
         <Car className="size-6" />
       </div>
 
@@ -653,7 +388,7 @@ export function NoVehiclesAvailableState({
           href="tel:09915907335"
           className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 text-xs font-bold text-foreground hover:border-[#ffcc00] hover:bg-muted transition-colors"
         >
-          <Phone className="size-3.5 text-[#ffcc00]" />
+          <Phone className="size-3.5 text-amber-800 dark:text-[#ffcc00]" />
           <span>Call 0991 590 7335</span>
         </a>
 
@@ -661,7 +396,7 @@ export function NoVehiclesAvailableState({
           href="tel:09175540394"
           className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 text-xs font-bold text-foreground hover:border-[#ffcc00] hover:bg-muted transition-colors"
         >
-          <Phone className="size-3.5 text-[#ffcc00]" />
+          <Phone className="size-3.5 text-amber-800 dark:text-[#ffcc00]" />
           <span>Call 0917 554 0394</span>
         </a>
       </div>
@@ -788,7 +523,7 @@ export function MobileSearchSheet({
           <div className="flex items-center justify-between pr-8">
             <div>
               <SheetTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
-                <Search className="size-4 text-[#ffcc00]" />
+                <Search className="size-4 text-amber-800 dark:text-[#ffcc00]" />
                 <span>Search &amp; Book Fleet</span>
               </SheetTitle>
               <SheetDescription className="text-[11px] text-muted-foreground mt-0.5">
@@ -811,17 +546,21 @@ export function MobileSearchSheet({
         <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
           {/* STEP 1 – SELECT VEHICLE TYPE */}
           <div className="space-y-2">
-            <label className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-muted-foreground">
-              <Car className="size-3.5 text-[#ffcc00]" />
+            <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-muted-foreground">
+              <Car className="size-3.5 text-amber-800 dark:text-[#ffcc00]" />
               <span>STEP 1 – SELECT VEHICLE TYPE</span>
-            </label>
+            </div>
 
             <div>
-              <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
-                <Car className="size-3.5 text-[#ffcc00]" />
+              <label
+                htmlFor="mobile-vehicle-type"
+                className="mb-1.5 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground"
+              >
+                <Car className="size-3.5 text-amber-800 dark:text-[#ffcc00]" />
                 <span>Filter by Type</span>
               </label>
               <select
+                id="mobile-vehicle-type"
                 value={selectedType}
                 onChange={(e) => setSelectedType(e.target.value)}
                 className="h-11 w-full rounded-2xl border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none transition-all duration-200 focus:border-[#ffcc00] focus:ring-1 focus:ring-[#ffcc00]/50 dark:bg-[#121417]"
@@ -840,10 +579,10 @@ export function MobileSearchSheet({
 
           {/* STEP 2 – SELECT RENTAL DATE & TIME (2-Column Grid) */}
           <div className="space-y-2.5 border-t border-border/60 pt-3">
-            <label className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-muted-foreground">
-              <Calendar className="size-3.5 text-[#ffcc00]" />
+            <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-muted-foreground">
+              <Calendar className="size-3.5 text-amber-800 dark:text-[#ffcc00]" />
               <span>STEP 2 – SELECT RENTAL DATE &amp; TIME</span>
-            </label>
+            </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
@@ -904,11 +643,11 @@ export function MobileSearchSheet({
                   "rounded-2xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-2",
                   duration.valid
                     ? "border-[#ffcc00]/40 bg-[#ffcc00]/10 text-foreground"
-                    : "border-rose-500/40 bg-rose-500/10 text-rose-500",
+                    : "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400",
                 )}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <Clock className="size-4 shrink-0 text-[#ffcc00]" />
+                  <Clock className="size-4 shrink-0 text-amber-800 dark:text-[#ffcc00]" />
                   <div className="min-w-0">
                     <span className="block text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                       Total Rental Duration

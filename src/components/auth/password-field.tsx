@@ -43,10 +43,10 @@ export function PasswordField({
       />
       <button
         type="button"
-        className="toggle-password"
+        className="toggle-password min-h-[44px] min-w-[44px]"
         onClick={() => setVisible((current) => !current)}
         aria-label={visible ? "Hide password" : "Show password"}
-        tabIndex={-1}
+        aria-pressed={visible}
       >
         {visible ? (
           <EyeOff className="h-5 w-5" aria-hidden />

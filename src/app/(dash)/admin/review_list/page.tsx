@@ -134,7 +134,7 @@ export default async function AdminReviewListPage({
       className: "whitespace-normal",
       cell: (review) => (
         <div className="flex flex-col gap-1">
-          <div className="text-sm font-bold text-amber-500">
+          <div className="text-sm font-bold text-amber-800 dark:text-amber-400">
             {Number(review.rating ?? 0).toFixed(1)} ★
           </div>
           <span className="max-w-[250px] truncate text-xs text-muted-foreground">
@@ -207,7 +207,7 @@ export default async function AdminReviewListPage({
         <StatCard
           label="Average Rating"
           value={
-            <span className="text-amber-500">
+            <span className="text-amber-800 dark:text-amber-400">
               {averageRating} <span className="text-lg">★</span>
             </span>
           }
@@ -216,7 +216,7 @@ export default async function AdminReviewListPage({
         />
         <StatCard
           label="Pending Replies"
-          value={<span className="text-amber-500">{pending}</span>}
+          value={<span className="text-amber-800 dark:text-amber-400">{pending}</span>}
           hint="Awaiting response"
           icon={Hourglass}
         />
@@ -317,7 +317,7 @@ export default async function AdminReviewListPage({
                     {[review.brand, review.model].filter(Boolean).join(" ") || "Vehicle"}
                     {review.plate_number ? ` (${review.plate_number})` : ""}
                   </span>
-                  <span className="shrink-0 font-black text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md">
+                  <span className="shrink-0 font-black text-amber-800 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md">
                     {Number(review.rating ?? 0).toFixed(1)} ★
                   </span>
                 </div>

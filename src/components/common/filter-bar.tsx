@@ -150,16 +150,21 @@ export function FilterBar({
 /** A labelled filter control inside {@link FilterBar}. */
 export function FilterField({
   label,
+  htmlFor,
   children,
   className,
 }: {
   label: string;
+  htmlFor?: string;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn("min-w-[140px] flex-1", className)}>
-      <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
+      <label
+        htmlFor={htmlFor}
+        className="mb-1 block text-[11px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground"
+      >
         {label}
       </label>
       {children}

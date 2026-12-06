@@ -90,11 +90,8 @@ export function EditReservationDialog({
   const [pastUnlocked, setPastUnlocked] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pastConfirmedRef] = [useRef(false)];
+  const pastConfirmedRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
-
-  const normalizedStatus = (booking.status ?? "").toUpperCase();
-  const isVehicleLocked = ["RELEASED", "ACTIVE", "COMPLETED"].includes(normalizedStatus);
 
   // Auto-close on navigation
   useEffect(() => {
@@ -114,30 +111,37 @@ export function EditReservationDialog({
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setIsLoadingCars(true);
-    getAvailableVehiclesAction({
-      startDate,
-      endDate,
-      pickupTime,
-      returnTime,
-      excludeBookingId: booking.id,
-      branchId: booking.branch_id,
-    })
-      .then((cars) => {
-        if (!active) return;
-        setAvailableCars(cars);
-      })
-      .catch((err) => {
+
+    async function loadAvailableVehicles() {
+      await Promise.resolve();
+      if (!active) return;
+      setIsLoadingCars(true);
+      try {
+        const cars = await getAvailableVehiclesAction({
+          startDate,
+          endDate,
+          pickupTime,
+          returnTime,
+          excludeBookingId: booking.id,
+          branchId: booking.branch_id,
+        });
+        if (active) setAvailableCars(cars);
+      } catch (err) {
         console.error("Failed to fetch available cars for swap:", err);
-      })
-      .finally(() => {
+      } finally {
         if (active) setIsLoadingCars(false);
-      });
+      }
+    }
+
+    void loadAvailableVehicles();
 
     return () => {
       active = false;
     };
   }, [open, startDate, endDate, pickupTime, returnTime, booking.id, booking.branch_id]);
+
+  const normalizedStatus = (booking.status ?? "").toUpperCase();
+  const isVehicleLocked = ["RELEASED", "ACTIVE", "COMPLETED"].includes(normalizedStatus);
 
   const handleCarChange = (newCarId: string) => {
     setCarId(newCarId);

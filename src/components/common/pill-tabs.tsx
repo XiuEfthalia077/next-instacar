@@ -21,9 +21,11 @@ export type PillTab = {
 export function PillTabs({
   tabs,
   className,
+  ariaLabel = "Tab navigation",
 }: {
   tabs: PillTab[];
   className?: string;
+  ariaLabel?: string;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -54,6 +56,7 @@ export function PillTabs({
 
   return (
     <nav
+      aria-label={ariaLabel}
       className={cn(
         "flex flex-wrap gap-1 rounded-2xl border border-border bg-card p-1.5 shadow-sm",
         className,

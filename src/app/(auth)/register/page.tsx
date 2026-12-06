@@ -5,7 +5,7 @@ import { CarFront, CheckCircle2, ShieldCheck, Sparkles, Star, UserPlus } from "l
 import { RegisterForm } from "@/components/auth/register-form";
 
 export const metadata: Metadata = {
-  title: "Create an Account | InstaCar",
+  title: "Create an Account",
   description: "Sign up for an InstaCar account to easily book vehicles, manage reservations, and access premium rental benefits.",
 };
 

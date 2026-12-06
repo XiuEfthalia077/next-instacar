@@ -20,7 +20,9 @@ import { manilaToday } from "@/lib/datetime";
 import type { BlockedTimeRange } from "@/components/mobile/mobile-search-sheet";
 
 export const metadata: Metadata = {
-  title: "InstaCar | Reliable Local Car Rentals — Simple, Fast, Transparent",
+  title: {
+    absolute: "InstaCar | Reliable Local Car Rentals — Simple, Fast, Transparent",
+  },
   description:
     "Book a car online with InstaCar. Clear daily rates, inspected vehicles, and straightforward handoffs across Iloilo and Panay.",
 };

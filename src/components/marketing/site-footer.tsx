@@ -23,7 +23,7 @@ export async function SiteFooter() {
         <div className="grid gap-6 lg:grid-cols-2 items-center">
           <div>
             <h3 className="mb-2 text-2xl font-black text-foreground">
-              Insta<span className="text-[#ffcc00]">Car</span>
+              Insta<span className="text-amber-800 dark:text-[#ffcc00]">Car</span>
             </h3>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-md">
               Reliable, safe, and transparent car rentals in Pavia &amp; Western Visayas.

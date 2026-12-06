@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -50,17 +50,44 @@ export function CarGalleryModal({
   onOpenChange,
   onBookNow,
 }: CarGalleryModalProps) {
+  if (!open || !car) return null;
+
+  return (
+    <CarGalleryModalContent
+      key={car.id}
+      car={car}
+      open={open}
+      onOpenChange={onOpenChange}
+      onBookNow={onBookNow}
+    />
+  );
+}
+
+function CarGalleryModalContent({
+  car,
+  open,
+  onOpenChange,
+  onBookNow,
+}: Omit<CarGalleryModalProps, "car"> & { car: CarWithOwner }) {
   const [activeIdx, setActiveIdx] = useState(0);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const skipRestoreFocusRef = useRef(false);
+
+  // Save opener on mount and restore focus cleanly on unmount without retaining DOM refs
+  useEffect(() => {
+    openerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (!skipRestoreFocusRef.current && opener && document.contains(opener)) {
+        opener.focus();
+      }
+    };
+  }, []);
 
   // Extract all photos from vehicle's media stash
-  const photos = car ? carImageUrls(car.image_path) : [];
-
-  // Reset index when opening a new car
-  useEffect(() => {
-    if (open) {
-      setActiveIdx(0);
-    }
-  }, [open, car?.id]);
+  const photos = useMemo(() => carImageUrls(car.image_path), [car.image_path]);
 
   const handlePrev = useCallback(() => {
     if (photos.length <= 1) return;
@@ -82,8 +109,6 @@ export function CarGalleryModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, handlePrev, handleNext]);
-
-  if (!car) return null;
 
   const carName = [car.brand, car.model].filter(Boolean).join(" ") || "Vehicle";
   const activePhoto = photos[activeIdx] || photos[0];
@@ -196,9 +221,9 @@ export function CarGalleryModal({
           {/* SPECS & FEATURES GRID (2-Column or 4-badge grid) */}
           <div className="p-4 sm:p-6 space-y-4">
             <div>
-              <h4 className="text-xs font-black uppercase tracking-wider text-muted-foreground mb-2.5">
+              <h3 className="text-xs font-black uppercase tracking-wider text-muted-foreground mb-2.5">
                 Included Vehicle Features
-              </h4>
+              </h3>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {CAR_FEATURES.map((feat) => {
                   const Icon = feat.icon;
@@ -259,6 +284,7 @@ export function CarGalleryModal({
               <Button
                 type="button"
                 onClick={() => {
+                  skipRestoreFocusRef.current = true;
                   onOpenChange(false);
                   onBookNow();
                 }}
@@ -286,6 +312,7 @@ export function CarGalleryModal({
           <Button
             type="button"
             onClick={() => {
+              skipRestoreFocusRef.current = Boolean(onBookNow);
               onOpenChange(false);
               onBookNow?.();
             }}

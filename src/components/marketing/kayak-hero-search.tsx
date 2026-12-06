@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarDays,
   Car,
@@ -37,6 +37,7 @@ export function KayakHeroSearch({
   vehicleTypes,
 }: KayakHeroSearchProps) {
   const router = useRouter();
+  const pathname = usePathname();
 
   const categoryOptions = React.useMemo(
     () => (vehicleTypes && vehicleTypes.length > 0 ? vehicleTypes : deriveVehicleTypeOptions()),
@@ -54,7 +55,12 @@ export function KayakHeroSearch({
         returnTime: "09:00",
       };
     }
-    return getDefaultSearchDates();
+    return {
+      pickupDate: "",
+      returnDate: "",
+      pickupTime: "09:00",
+      returnTime: "09:00",
+    };
   }, [defaultDate]);
 
   const [selectedType, setSelectedType] = React.useState("All");
@@ -63,17 +69,55 @@ export function KayakHeroSearch({
   const [returnDate, setReturnDate] = React.useState(smartDefaults.returnDate);
   const [returnTime, setReturnTime] = React.useState(smartDefaults.returnTime);
 
+  // Read client URL search params (and fallback defaults when defaultDate isn't provided) post-hydration
+  React.useEffect(() => {
+    const syncFromUrl = () => {
+      const defaults =
+        defaultDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultDate)
+          ? smartDefaults
+          : getDefaultSearchDates();
+      const params = new URLSearchParams(window.location.search);
+      const urlType = params.get("type");
+      const urlPickup = params.get("pickup_date") || params.get("start");
+      const urlReturn = params.get("return_date") || params.get("end");
+      const urlPickupTime = params.get("pickup_time");
+      const urlReturnTime = params.get("return_time");
+
+      setSelectedType(urlType || "All");
+      setPickupDate(urlPickup || defaults.pickupDate);
+      setReturnDate(urlReturn || defaults.returnDate);
+      setPickupTime(urlPickupTime || defaults.pickupTime);
+      setReturnTime(urlReturnTime || defaults.returnTime);
+    };
+
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    window.addEventListener("instacar:hero-reset", syncFromUrl);
+    return () => {
+      window.removeEventListener("popstate", syncFromUrl);
+      window.removeEventListener("instacar:hero-reset", syncFromUrl);
+    };
+  }, [defaultDate, smartDefaults]);
+
   const duration = React.useMemo(
     () => calculateRentalDuration(pickupDate, pickupTime, returnDate, returnTime),
     [pickupDate, pickupTime, returnDate, returnTime],
   );
 
   const handleReset = () => {
+    const defaults =
+      defaultDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultDate)
+        ? smartDefaults
+        : getDefaultSearchDates();
     setSelectedType("All");
-    setPickupDate(smartDefaults.pickupDate);
-    setReturnDate(smartDefaults.returnDate);
-    setPickupTime(smartDefaults.pickupTime);
-    setReturnTime(smartDefaults.returnTime);
+    setPickupDate(defaults.pickupDate);
+    setReturnDate(defaults.returnDate);
+    setPickupTime(defaults.pickupTime);
+    setReturnTime(defaults.returnTime);
+    if (pathname === "/" && typeof window !== "undefined") {
+      window.history.replaceState(null, "", "/");
+      window.dispatchEvent(new CustomEvent("instacar:hero-reset"));
+    }
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -90,9 +134,23 @@ export function KayakHeroSearch({
     if (returnDate && returnTime) params.set("return_time", returnTime);
 
     const qs = params.toString();
-    router.push(qs ? `/?${qs}#availability-schedule` : "/#availability-schedule", {
-      scroll: false,
-    });
+    const targetUrl = qs ? `/?${qs}#availability-schedule` : "/#availability-schedule";
+    if (pathname === "/") {
+      window.history.pushState(null, "", targetUrl);
+      window.dispatchEvent(
+        new CustomEvent("instacar:hero-search", {
+          detail: {
+            type: selectedType || "All",
+            pickupDate,
+            returnDate,
+            pickupTime,
+            returnTime,
+          },
+        }),
+      );
+    } else {
+      router.push(targetUrl, { scroll: false });
+    }
 
     const scheduleEl =
       document.getElementById("availability-schedule") ||
@@ -129,11 +187,15 @@ export function KayakHeroSearch({
           </div>
 
           <div className="w-full sm:max-w-xs">
-            <label className="mb-1.5 flex items-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+            <label
+              htmlFor="hero-vehicle-type"
+              className="mb-1.5 flex items-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground"
+            >
               <Car className="size-3.5 text-[#ffcc00]" />
               <span>Filter by Type</span>
             </label>
             <select
+              id="hero-vehicle-type"
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
               className="h-11 w-full rounded-2xl border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none transition-all duration-200 focus:border-[#ffcc00] focus:ring-1 focus:ring-[#ffcc00]/50 dark:bg-[#121417]"
@@ -184,10 +246,14 @@ export function KayakHeroSearch({
 
           <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 items-end">
             <div className="col-span-1">
-              <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+              <label
+                htmlFor="hero-pickup-date"
+                className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+              >
                 Pick-Up Date
               </label>
               <DatePicker
+                id="hero-pickup-date"
                 value={pickupDate}
                 onChange={(d) => {
                   setPickupDate(d);
@@ -200,10 +266,14 @@ export function KayakHeroSearch({
             </div>
 
             <div className="col-span-1">
-              <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+              <label
+                htmlFor="hero-pickup-time"
+                className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+              >
                 Pick-Up Time
               </label>
               <TimePicker
+                id="hero-pickup-time"
                 value={pickupTime}
                 onChange={setPickupTime}
                 placeholder="Select pickup time"
@@ -211,10 +281,14 @@ export function KayakHeroSearch({
             </div>
 
             <div className="col-span-1">
-              <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+              <label
+                htmlFor="hero-return-date"
+                className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+              >
                 Return Date
               </label>
               <DatePicker
+                id="hero-return-date"
                 value={returnDate}
                 onChange={setReturnDate}
                 minDate={pickupDate}
@@ -223,10 +297,14 @@ export function KayakHeroSearch({
             </div>
 
             <div className="col-span-1">
-              <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+              <label
+                htmlFor="hero-return-time"
+                className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+              >
                 Return Time
               </label>
               <TimePicker
+                id="hero-return-time"
                 value={returnTime}
                 onChange={setReturnTime}
                 placeholder="Select return time"

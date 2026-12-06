@@ -126,7 +126,7 @@ export function BookingMobileCard({
         {/* Vehicle */}
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0 font-black text-sm text-foreground">
-            <Car className="size-4 text-[#ffcc00] shrink-0" />
+            <Car className="size-4 text-amber-800 dark:text-[#ffcc00] shrink-0" />
             <span className="truncate">
               {[booking.cars?.brand, booking.cars?.model].filter(Boolean).join(" ") || "Vehicle"}
             </span>
@@ -154,7 +154,7 @@ export function BookingMobileCard({
           {isDelivery ? (
             <Truck className="size-3.5 shrink-0 text-sky-500 dark:text-sky-400 mt-0.5" />
           ) : (
-            <Store className="size-3.5 shrink-0 text-[#ffcc00] mt-0.5" />
+            <Store className="size-3.5 shrink-0 text-amber-800 dark:text-[#ffcc00] mt-0.5" />
           )}
           <div className="min-w-0 flex-1">
             <span className="font-black text-foreground mr-1.5">
@@ -173,11 +173,11 @@ export function BookingMobileCard({
 
           {downPayment > 0 ? (
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">
+              <span className="text-emerald-800 dark:text-emerald-400 font-extrabold">
                 Paid: <Money value={downPayment} />
               </span>
               {balance > 0 && (
-                <span className="text-rose-600 dark:text-rose-400 font-extrabold">
+                <span className="text-rose-700 dark:text-rose-400 font-extrabold">
                   Bal: <Money value={balance} />
                 </span>
               )}

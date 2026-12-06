@@ -4,7 +4,7 @@ import { AuthFrame } from "@/components/auth/auth-frame";
 import { OtpPasswordResetFlow } from "@/components/auth/otp-password-reset-flow";
 
 export const metadata: Metadata = {
-  title: "Reset Password (OTP Verification) — InstaCar",
+  title: "Reset Password (OTP Verification)",
 };
 
 /**

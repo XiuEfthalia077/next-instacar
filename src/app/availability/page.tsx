@@ -12,7 +12,7 @@ import { getAdminClient } from "@/lib/supabase-admin";
 import { getSupabase } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "Check Car Availability & Fleet Schedule | InstaCar",
+  title: "Check Car Availability & Fleet Schedule",
   description:
     "Check real-time car rental availability, browse our fleet, and view vehicle calendar schedules before booking.",
 };

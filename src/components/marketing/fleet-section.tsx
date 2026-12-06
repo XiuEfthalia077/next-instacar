@@ -37,18 +37,18 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
         {/* Section Heading */}
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <span className="text-xs font-black uppercase tracking-wider text-amber-700 dark:text-[#ffcc00]">
+            <span className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">
               Ready for Immediate Handoff
             </span>
             <h2 className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-foreground md:text-5xl">
-              Featured <span className="text-amber-600 dark:text-[#ffcc00]">Vehicles</span>
+              Featured <span className="text-amber-800 dark:text-[#ffcc00]">Vehicles</span>
             </h2>
           </div>
 
           <div className="hidden md:block">
             <Link
               href="/user/cars"
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-700 hover:text-amber-600 dark:text-[#ffcc00] dark:hover:text-[#ffd633] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-800 hover:text-amber-900 dark:text-[#ffcc00] dark:hover:text-[#ffd633] transition-colors"
             >
               <span>View Full Fleet</span>
               <ArrowRight className="size-4" />
@@ -118,12 +118,12 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
                     {/* Header & Rating / Price Row */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <h3 className="text-base sm:text-lg font-black text-foreground group-hover:text-amber-600 dark:group-hover:text-[#ffcc00] transition-colors truncate">
+                        <h3 className="text-base sm:text-lg font-black text-foreground group-hover:text-amber-800 dark:group-hover:text-[#ffcc00] transition-colors truncate">
                           {carName}
                         </h3>
                         {/* Verified Fleet Metadata */}
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
+                          <span className="flex items-center gap-1 font-bold text-emerald-800 dark:text-emerald-400">
                             <ShieldCheck className="size-3" />
                             Verified Fleet
                           </span>
@@ -137,7 +137,7 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
                       {/* Clear Price Typography */}
                       <div className="text-right shrink-0">
                         <div className="flex items-baseline justify-end gap-1">
-                          <span className="text-xl sm:text-2xl font-black text-amber-600 dark:text-[#ffcc00]">
+                          <span className="text-xl sm:text-2xl font-black text-amber-800 dark:text-[#ffcc00]">
                             ₱{formatPrice(car.price_24_hours)}
                           </span>
                           <span className="text-xs font-semibold text-muted-foreground">/ day</span>
@@ -151,15 +151,15 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
                     {/* Key Specs & Vehicle Features Row */}
                     <div className="my-3.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1 font-semibold">
-                        <Gauge className="size-3 text-[#ffcc00]" />
+                        <Gauge className="size-3 text-amber-800 dark:text-[#ffcc00]" />
                         {car.transmission || "Automatic"}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1 font-semibold">
-                        <Users className="size-3 text-[#ffcc00]" />
+                        <Users className="size-3 text-amber-800 dark:text-[#ffcc00]" />
                         {car.capacity ?? 5} Seats
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1 font-semibold">
-                        <Fuel className="size-3 text-[#ffcc00]" />
+                        <Fuel className="size-3 text-amber-800 dark:text-[#ffcc00]" />
                         {car.fuel_type || "Gasoline"}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1 font-semibold text-foreground">

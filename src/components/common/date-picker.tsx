@@ -63,7 +63,7 @@ export function DatePicker({
     setOpen(false);
   };
 
-  const handleClear = (e: React.MouseEvent) => {
+  const handleClear = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     onChange?.("");
   };
@@ -72,14 +72,16 @@ export function DatePicker({
 
   return (
     <div className="relative w-full">
-      {name && <input type="hidden" name={name} value={value ?? ""} id={id} />}
+      {name && <input type="hidden" name={name} value={value ?? ""} />}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
+            id={id}
             type="button"
             disabled={disabled}
             className={cn(
               "flex h-11 w-full items-center justify-between rounded-2xl border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none transition-all duration-200 hover:border-[#ffcc00]/70 focus:border-[#ffcc00] focus:ring-1 focus:ring-[#ffcc00]/50 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-[#121417]",
+              parsedDate && !disabled && "pr-16",
               !parsedDate && "text-muted-foreground",
               open && "border-[#ffcc00] ring-1 ring-[#ffcc00]/50",
               className,
@@ -90,18 +92,6 @@ export function DatePicker({
               <span className="truncate">{formattedDisplay || placeholder}</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 pl-1 text-muted-foreground">
-              {parsedDate && !disabled ? (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  onClick={handleClear}
-                  onKeyDown={(e) => e.key === "Enter" && handleClear(e as any)}
-                  className="rounded-full p-0.5 hover:bg-muted hover:text-foreground transition cursor-pointer"
-                  title="Clear date"
-                >
-                  <X className="size-3.5" />
-                </span>
-              ) : null}
               <ChevronDown className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")} />
             </div>
           </button>
@@ -164,6 +154,17 @@ export function DatePicker({
           </div>
         </PopoverContent>
       </Popover>
+      {parsedDate && !disabled ? (
+        <button
+          type="button"
+          aria-label="Clear date"
+          title="Clear date"
+          onClick={handleClear}
+          className="absolute right-7 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition cursor-pointer"
+        >
+          <X className="size-3.5" />
+        </button>
+      ) : null}
     </div>
   );
 }

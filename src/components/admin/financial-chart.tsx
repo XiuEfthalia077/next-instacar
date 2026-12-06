@@ -39,7 +39,7 @@ export function FinancialTelemetryChart({ data }: { data: MonthlyTelemetry[] }) 
     <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-sm">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
         <div>
-          <h3 className="text-sm font-bold text-foreground">Annual Financial Telemetry</h3>
+          <h2 className="text-sm font-bold text-foreground">Annual Financial Telemetry</h2>
           <p className="text-xs text-muted-foreground">Monthly gross revenue vs operating expenses</p>
         </div>
         <div className="flex items-center gap-4 text-xs font-semibold">

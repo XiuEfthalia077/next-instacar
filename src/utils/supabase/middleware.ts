@@ -16,6 +16,11 @@ export const createClient = (request: NextRequest) => {
     supabaseUrl!,
     supabaseKey!,
     {
+      cookieOptions: {
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -62,6 +67,11 @@ export async function updateSession(request: NextRequest) {
     supabaseUrl,
     supabaseKey,
     {
+      cookieOptions: {
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll();

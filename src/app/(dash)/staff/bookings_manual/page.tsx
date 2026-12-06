@@ -686,8 +686,9 @@ export default async function StaffBookingsManualPage({
       >
         <input type="hidden" name="filter" value={filter} />
         {mine ? <input type="hidden" name="mine" value="1" /> : null}
-        <FilterField label="Search" className="min-w-[220px] flex-[2]">
+        <FilterField label="Search" htmlFor="staff-manual-search" className="min-w-[220px] flex-[2]">
           <input
+            id="staff-manual-search"
             type="search"
             name="search"
             defaultValue={search ?? ""}
@@ -695,24 +696,26 @@ export default async function StaffBookingsManualPage({
             className={filterControlClass}
           />
         </FilterField>
-        <FilterField label="From">
+        <FilterField label="From" htmlFor="staff-manual-from">
           <input
+            id="staff-manual-from"
             type="date"
             name="from"
             defaultValue={from ?? ""}
             className={filterControlClass}
           />
         </FilterField>
-        <FilterField label="To">
+        <FilterField label="To" htmlFor="staff-manual-to">
           <input
+            id="staff-manual-to"
             type="date"
             name="to"
             defaultValue={to ?? ""}
             className={filterControlClass}
           />
         </FilterField>
-        <FilterField label="Entries" className="max-w-[130px] flex-none">
-          <select name="perPage" defaultValue={String(perPage)} className={filterControlClass}>
+        <FilterField label="Entries" htmlFor="staff-manual-per-page" className="max-w-[130px] flex-none">
+          <select id="staff-manual-per-page" name="perPage" defaultValue={String(perPage)} className={filterControlClass}>
             {[10, 25, 50, 100].map((value) => (
               <option key={value} value={value}>
                 {value}

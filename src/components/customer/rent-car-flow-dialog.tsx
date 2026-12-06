@@ -50,7 +50,7 @@ import { formatDate, formatTime } from "@/lib/datetime";
 import { getRateBreakdown, toTimestamp } from "@/lib/pricing";
 import { carImageUrl, carImageUrls, siteAssetUrl } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import { createClient } from "@/utils/supabase/client";
+import { createClient, getVerifiedClientUser } from "@/utils/supabase/client";
 
 export type BlockedRange = {
   start: string;
@@ -199,9 +199,7 @@ export function RentCarFlowDialog({
   const refreshAccountStatus = React.useCallback(async () => {
     try {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const user = await getVerifiedClientUser(supabase);
 
       if (!user) {
         setUserLoggedIn(false);
@@ -288,8 +286,9 @@ export function RentCarFlowDialog({
     setFormError(null);
   }, []);
 
-  // Auto-close on navigation
+  // Auto-close on navigation (only attach listeners while a dialog is open)
   React.useEffect(() => {
+    if (!isModalOpen) return;
     const handleNavigationClose = () => {
       handleCloseAll();
     };
@@ -299,7 +298,7 @@ export function RentCarFlowDialog({
       window.removeEventListener("popstate", handleNavigationClose);
       window.removeEventListener("instacar:close-modals", handleNavigationClose);
     };
-  }, [handleCloseAll]);
+  }, [isModalOpen, handleCloseAll]);
 
   const handleStartBooking = React.useCallback(() => {
     setStep1TermsAccepted(false);
@@ -609,8 +608,9 @@ export function RentCarFlowDialog({
       )}
 
       {/* STEP 1: VEHICLE DETAILS, APPLICABLE RATE SUMMARY & TERMS ACCEPTANCE */}
+      {flowStep === "agreement" ? (
       <Dialog
-        open={flowStep === "agreement"}
+        open
         onOpenChange={(isOpen) => !isOpen && handleCloseAll()}
       >
         <DialogContent className="flex flex-col max-h-[92vh] w-[95vw] max-w-2xl sm:max-w-3xl overflow-hidden p-0 border-border bg-card text-card-foreground sm:rounded-2xl shadow-2xl">
@@ -761,7 +761,12 @@ export function RentCarFlowDialog({
             </div>
 
             {/* Terms & Conditions */}
-            <div className="max-h-56 sm:max-h-64 overflow-y-auto overflow-x-hidden p-4 sm:p-5 rounded-xl border border-border/70 bg-muted/20 text-xs sm:text-[13px] leading-relaxed text-foreground/90 font-sans shadow-inner selection:bg-[#ffcc00] selection:text-black [scrollbar-color:#52525b_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Terms and Conditions"
+              className="max-h-56 sm:max-h-64 overflow-y-auto overflow-x-hidden p-4 sm:p-5 rounded-xl border border-border/70 bg-muted/20 text-xs sm:text-[13px] leading-relaxed text-foreground/90 font-sans shadow-inner selection:bg-[#ffcc00] selection:text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00] [scrollbar-color:#52525b_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500"
+            >
               <CleanAgreementContent content={agreementHtml || OFFICIAL_RENTAL_AGREEMENT} />
             </div>
           </div>
@@ -808,9 +813,11 @@ export function RentCarFlowDialog({
           </div>
         </DialogContent>
       </Dialog>
+      ) : null}
 
       {/* STEP 2: BOOK YOUR RENTAL — SUMMARY AT TOP, DATES, PICK-UP & DELIVERY, DOWNPAYMENT */}
-      <Dialog open={flowStep === "form"} onOpenChange={(isOpen) => !isOpen && handleCloseAll()}>
+      {flowStep === "form" ? (
+      <Dialog open onOpenChange={(isOpen) => !isOpen && handleCloseAll()}>
         <DialogContent className="max-h-[92vh] w-[95vw] sm:max-w-2xl md:max-w-3xl overflow-y-auto border-border bg-card p-5 sm:p-7 text-card-foreground sm:rounded-2xl">
           <DialogHeader className="border-b border-border/80 pb-4 pr-8">
             <DialogTitle className="text-lg font-black tracking-tight text-foreground">
@@ -1268,9 +1275,11 @@ export function RentCarFlowDialog({
           </form>
         </DialogContent>
       </Dialog>
+      ) : null}
 
       {/* PAYMENT QR CODE MODAL */}
-      <Dialog open={qrModalOpen} onOpenChange={setQrModalOpen}>
+      {qrModalOpen ? (
+      <Dialog open onOpenChange={setQrModalOpen}>
         <DialogContent className="max-w-xs border-border bg-card p-6 text-card-foreground sm:rounded-2xl text-center">
           <div className="flex flex-col items-center space-y-4">
             <div className="rounded-xl bg-[#ffcc00] p-2 text-black flex items-center justify-center">
@@ -1304,9 +1313,11 @@ export function RentCarFlowDialog({
           </div>
         </DialogContent>
       </Dialog>
+      ) : null}
 
       {/* Auxiliary Reader Dialog (if user clicks 'View Full Agreement' while inside Step 2) */}
-      <Dialog open={readingTermsInForm} onOpenChange={setReadingTermsInForm}>
+      {readingTermsInForm ? (
+      <Dialog open onOpenChange={setReadingTermsInForm}>
         <DialogContent className="flex flex-col max-h-[85vh] max-w-2xl sm:max-w-3xl overflow-hidden p-0 border-border bg-card text-card-foreground sm:rounded-2xl shadow-2xl">
           <DialogHeader className="border-b border-border/80 px-6 py-4 bg-card shrink-0 pr-14 text-left">
             <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-foreground">
@@ -1314,7 +1325,12 @@ export function RentCarFlowDialog({
               Official Car Rental Agreement
             </DialogTitle>
           </DialogHeader>
-          <div className="flex-1 overflow-y-auto p-6 m-4 rounded-xl border border-border/70 bg-muted/20 text-xs sm:text-[13px] leading-relaxed text-foreground/90 font-sans [scrollbar-color:#52525b_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Terms and Conditions"
+            className="flex-1 overflow-y-auto p-6 m-4 rounded-xl border border-border/70 bg-muted/20 text-xs sm:text-[13px] leading-relaxed text-foreground/90 font-sans focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00] [scrollbar-color:#52525b_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500"
+          >
             <CleanAgreementContent content={agreementHtml || OFFICIAL_RENTAL_AGREEMENT} />
           </div>
           <div className="border-t border-border/80 px-6 py-3 bg-card shrink-0 flex justify-end">
@@ -1329,10 +1345,12 @@ export function RentCarFlowDialog({
           </div>
         </DialogContent>
       </Dialog>
+      ) : null}
 
       {/* PAST DATE CONFIRMATION MODAL */}
+      {pastConfirmOpen ? (
       <PastDateConfirmDialog
-        open={pastConfirmOpen}
+        open
         onOpenChange={setPastConfirmOpen}
         onConfirm={() => {
           pastConfirmedRef.current = true;
@@ -1348,6 +1366,7 @@ export function RentCarFlowDialog({
         title="Past Date Booking Confirmation"
         message="This booking is set in the past. Are you sure you want to proceed?"
       />
+      ) : null}
     </>
   );
 }

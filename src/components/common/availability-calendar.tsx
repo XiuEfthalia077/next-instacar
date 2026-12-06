@@ -190,11 +190,11 @@ export function AvailabilityCalendar({
       {/* Header and Legend matching Screenshot 1 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-          <CalendarIcon className="size-4 text-[#ffcc00]" />
+          <CalendarIcon className="size-4 text-amber-800 dark:text-[#ffcc00]" />
           <span>{title}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
-          <span className="rounded-md bg-emerald-600 px-2.5 py-0.5 text-white shadow-xs">
+          <span className="rounded-md bg-emerald-700 px-2.5 py-0.5 text-white shadow-xs">
             Available
           </span>
           <span className="rounded-md bg-slate-800 border border-slate-700 px-2.5 py-0.5 text-slate-300 shadow-xs">
@@ -300,14 +300,14 @@ export function AvailabilityCalendar({
                 isSelected
                   ? "border-2 border-[#ffcc00] bg-[#ffcc00] text-black font-black shadow-sm"
                   : isBlocked
-                    ? "border border-rose-500/50 bg-rose-500/20 text-rose-400 cursor-not-allowed opacity-90"
+                    ? "border border-rose-500/50 bg-rose-500/20 text-rose-700 dark:text-rose-400 cursor-not-allowed opacity-90"
                     : isPast
                       ? isPastUnlocked
                         ? "border border-slate-700/80 bg-slate-800/60 text-slate-300 hover:border-emerald-500/60 hover:bg-slate-700/70 hover:text-white cursor-pointer"
                         : "border border-slate-700/60 bg-slate-800/50 text-slate-400 hover:bg-slate-700/60 hover:text-slate-200 hover:border-slate-500 cursor-pointer"
                       : isToday
-                        ? "border-2 border-emerald-400 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30 cursor-pointer font-black"
-                        : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 hover:border-emerald-500 cursor-pointer",
+                        ? "border-2 border-emerald-600 dark:border-emerald-400 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/30 cursor-pointer font-black"
+                        : "bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 hover:border-emerald-500 cursor-pointer",
               )}
             >
               {d}
@@ -322,7 +322,7 @@ export function AvailabilityCalendar({
           <AlertCircle className="size-3 text-muted-foreground" />
           Red dates booked/maint &bull; Grey dates in the past
         </span>
-        <span className="text-emerald-400 font-semibold">
+        <span className="text-emerald-800 dark:text-emerald-400 font-semibold">
           Green dates available
         </span>
       </div>

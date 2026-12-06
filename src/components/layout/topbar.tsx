@@ -79,7 +79,10 @@ export function Topbar({
       : branches.find((b) => String(b.id) === String(session.viewBranch))?.name ?? "Selected Branch";
 
   return (
-    <nav className="sticky top-0 z-30 border-b border-[#e2e8f0] bg-white transition-colors dark:border-[#27272a] dark:bg-[#141414]">
+    <nav
+      aria-label="Top navigation"
+      className="sticky top-0 z-30 border-b border-[#e2e8f0] bg-white transition-colors dark:border-[#27272a] dark:bg-[#141414]"
+    >
       {/* ── Mobile Header (< md): Clean branded top bar with ONLY the InstaCar logo linking to user's dashboard ── */}
       <div className="flex h-12 items-center justify-center px-4 md:hidden">
         <Link

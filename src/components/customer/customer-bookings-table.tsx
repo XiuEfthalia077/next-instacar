@@ -46,6 +46,7 @@ export function CustomerBookingsTable({
         icon={Car}
         title="No Bookings Found"
         description="No bookings matched your filter criteria. Try adjusting your search."
+        headingLevel="h2"
         action={
           <Link
             href="/user/cars"

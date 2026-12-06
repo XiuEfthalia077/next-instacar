@@ -417,7 +417,7 @@ export default async function SharedMyCarSchedulesPage({
                                 {attachments.length > 0 ? (
                                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                                      <FileText className="size-3 text-[#ffcc00]" />
+                                      <FileText className="size-3 text-amber-800 dark:text-[#ffcc00]" />
                                       Client Files ({attachments.length}):
                                     </span>
                                     {attachments.map((att, idx) => (

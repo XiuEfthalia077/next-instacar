@@ -22,6 +22,7 @@ function Calendar({
   captionLayout = "label",
   buttonVariant = "ghost",
   formatters,
+  labels,
   components,
   ...props
 }: React.ComponentProps<typeof DayPicker> & {
@@ -43,6 +44,22 @@ function Calendar({
         formatMonthDropdown: (date) =>
           date.toLocaleString("default", { month: "short" }),
         ...formatters,
+      }}
+      labels={{
+        labelDayButton: (date, modifiers, _options, dateLib) => {
+          let label = dateLib
+            ? dateLib.format(date, "EEEE, MMMM d, yyyy")
+            : date.toLocaleDateString("en-US", {
+                weekday: "long",
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+              })
+          if (modifiers.today) label = `Today, ${label}`
+          if (modifiers.selected) label = `${label}, selected`
+          return label
+        },
+        ...labels,
       }}
       classNames={{
         root: cn("w-fit", defaultClassNames.root),

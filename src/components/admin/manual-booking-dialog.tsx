@@ -695,6 +695,7 @@ export function ManualBookingDialog({
                       <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
                       <Input
                         type="text"
+                        aria-label="Search registered members"
                         placeholder="Type name, email, or member ID..."
                         value={memberSearch}
                         onChange={(e) => setMemberSearch(e.target.value)}
@@ -964,6 +965,7 @@ export function ManualBookingDialog({
               <select
                 id="manual-car-id"
                 name="car_id"
+                aria-label="Select vehicle"
                 value={carId}
                 onChange={(event) => setCarId(event.target.value)}
                 required
@@ -989,7 +991,10 @@ export function ManualBookingDialog({
                       </p>
                     </div>
                   </div>
-                  <label className="flex items-center gap-2 cursor-pointer pt-1 font-semibold text-amber-950 dark:text-amber-100 select-none">
+                  <label
+                    htmlFor="manual-override-conflict"
+                    className="flex items-center gap-2 cursor-pointer pt-1 font-semibold text-amber-950 dark:text-amber-100 select-none"
+                  >
                     <input
                       type="checkbox"
                       id="manual-override-conflict"

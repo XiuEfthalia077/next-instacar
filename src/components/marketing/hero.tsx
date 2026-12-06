@@ -4,7 +4,7 @@ import {
   deriveHeroFleetTiles,
   deriveVehicleTypeOptions,
   type FleetCarSummary,
-} from "@/components/mobile/mobile-search-sheet";
+} from "@/lib/fleet-filters";
 
 export function Hero({
   todayStr,

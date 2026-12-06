@@ -10,13 +10,16 @@ export function EmptyState({
   description,
   action,
   className,
+  headingLevel = "h3",
 }: {
   icon?: React.ComponentType<{ className?: string }>;
   title: string;
   description?: string;
   action?: React.ReactNode;
   className?: string;
+  headingLevel?: "h2" | "h3";
 }) {
+  const Heading = headingLevel;
   return (
     <div
       className={cn(
@@ -29,7 +32,7 @@ export function EmptyState({
           <Icon className="size-6" />
         </span>
       ) : null}
-      <h3 className="text-base font-extrabold text-foreground">{title}</h3>
+      <Heading className="text-base font-extrabold text-foreground">{title}</Heading>
       {description ? (
         <p className="max-w-md text-sm text-muted-foreground">{description}</p>
       ) : null}

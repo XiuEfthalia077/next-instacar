@@ -21,7 +21,7 @@ const inter = Inter({
   display: "swap",
 });
 
-const SITE_URL = "https://instacar.vercel.app";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.instacarbookings.com";
 const SITE_NAME = "InstaCar";
 const SHORT_DESCRIPTION = "Rent a car easily in the Philippines with flexible 10, 12, or 24-hour tiers, pickup, or delivery options.";
 const FULL_DESCRIPTION = "InstaCar — a premier car rental service in the Philippines offering flexible 10-hour, 12-hour, and 24-hour rental tiers with convenient pickup or doorstep delivery.";
@@ -94,9 +94,10 @@ const themeScript = `
 (function () {
   try {
     var stored = localStorage.getItem('instacar-admin-theme');
-    if (stored !== 'light') {
-      document.documentElement.classList.add('dark');
-      document.documentElement.classList.add('dark-mode');
+    if (stored === 'light') {
+      document.documentElement.classList.remove('dark', 'dark-mode');
+    } else {
+      document.documentElement.classList.add('dark', 'dark-mode');
     }
   } catch (e) {}
 })();
@@ -116,6 +117,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${poppins.variable} ${inter.variable} h-full antialiased scroll-smooth w-full max-w-full overflow-x-hidden`}
     >
       <head>
+        <link
+          rel="preconnect"
+          href="https://hdzqeenmhtaynyklatgx.supabase.co"
+          crossOrigin="anonymous"
+        />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground w-full max-w-full overflow-x-hidden relative">
@@ -127,7 +133,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <MobileBottomBar />
         </Suspense>
-        <Analytics />
+        {process.env.NODE_ENV === "production" ? <Analytics /> : null}
       </body>
     </html>
   );

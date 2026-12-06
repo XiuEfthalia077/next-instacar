@@ -1,45 +1,63 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 
 import { carImageUrl } from "@/lib/storage";
 
+const DEFAULT_SIZES = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw";
+
 /**
- * Car photo with a graceful fallback.
+ * Car photo with Next.js Image optimization and a graceful fallback.
  *
- * The legacy markup rendered `<img src="...">` without any error handling, but
- * the Next.js port needs a client boundary for `onError`. When the stored
- * photo is missing from the `car-images` bucket the shared `default.png` is
- * shown instead.
+ * Routes Supabase Storage vehicle images through `/_next/image` (WebP/AVIF)
+ * with responsive `sizes` and falls back to `default.png` when missing.
  */
 export function CarImage({
   src,
   alt,
   className,
-  width = 640,
-  height = 360,
+  width,
+  height,
+  fill = false,
+  sizes,
+  priority = false,
 }: {
   src: string;
   alt: string;
   className?: string;
   width?: number;
   height?: number;
+  fill?: boolean;
+  sizes?: string;
+  priority?: boolean;
 }) {
-  const [current, setCurrent] = useState(src);
+  const fallback = carImageUrl("default.png");
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const resolvedSrc = (failedSrc === src ? fallback : src) || fallback;
+
+  if (!resolvedSrc) {
+    return null;
+  }
+
+  const resolvedSizes =
+    sizes ?? (fill || width === undefined ? DEFAULT_SIZES : undefined);
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={current}
+    <Image
+      src={resolvedSrc}
       alt={alt}
-      width={width}
-      height={height}
-      loading="lazy"
+      {...(fill
+        ? { fill: true }
+        : { width: width ?? 640, height: height ?? 360 })}
+      sizes={resolvedSizes}
+      preload={priority}
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
       decoding="async"
       className={className}
       onError={() => {
-        const fallback = carImageUrl("default.png");
-        setCurrent((value) => (value === fallback ? value : fallback));
+        setFailedSrc(src);
       }}
     />
   );

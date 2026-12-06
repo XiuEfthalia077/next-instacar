@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -20,8 +20,12 @@ import { ProfileSheet, type MobileProfileUser } from "@/components/mobile/profil
 import { FleetSheet } from "@/components/mobile/fleet-sheet";
 import { BookingsSheet } from "@/components/mobile/bookings-sheet";
 import { MoreSheet } from "@/components/mobile/more-sheet";
-import { createClient } from "@/utils/supabase/client";
+import { createClient, getVerifiedClientUser } from "@/utils/supabase/client";
 import { cn } from "@/lib/utils";
+
+const emptySubscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 /**
  * Mobile Bottom Navigation Bar (Consolidated Native Experience).
@@ -36,6 +40,11 @@ import { cn } from "@/lib/utils";
  */
 export function MobileBottomBar() {
   const pathname = usePathname();
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    getClientSnapshot,
+    getServerSnapshot,
+  );
   const { count: favoritesCount } = useFavorites();
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -82,14 +91,11 @@ export function MobileBottomBar() {
     const supabase = createClient();
 
     const syncUser = async () => {
-      const {
-        data: { user },
-        error,
-      } = await supabase.auth.getUser();
+      const user = await getVerifiedClientUser(supabase);
 
       if (cancelled) return;
 
-      if (error || !user) {
+      if (!user) {
         if (!isPortalRoute) {
           setIsAuthenticated(false);
           setSessionUser(null);
@@ -132,8 +138,8 @@ export function MobileBottomBar() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (cancelled) return;
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (cancelled || event === "INITIAL_SESSION") return;
       if (!session) {
         if (!isPortalRoute) {
           setIsAuthenticated(false);
@@ -151,8 +157,8 @@ export function MobileBottomBar() {
     };
   }, [isAuthRoute, isPortalRoute]);
 
-  // If on auth route or definitely unauthenticated on non-portal route, do not render bottom navigation
-  if (isAuthRoute || (!isPortalRoute && isAuthenticated === false)) {
+  // Do not render during SSR/hydration, on auth routes, or until auth is confirmed on public routes
+  if (!isHydrated || isAuthRoute || (!isPortalRoute && isAuthenticated !== true)) {
     return null;
   }
 

@@ -222,7 +222,7 @@ export function ReviewsSection({
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="text-center sm:text-left mb-10 sm:mb-12">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#ffcc00]/30 bg-[#ffcc00]/10 px-3 py-1 text-xs font-bold text-[#b38a00] dark:text-[#ffcc00]">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#ffcc00]/30 bg-[#ffcc00]/10 px-3 py-1 text-xs font-bold text-amber-800 dark:text-[#ffcc00]">
             <Sparkles className="size-3.5" />
             <span>Customer Testimonials</span>
           </div>
@@ -250,8 +250,8 @@ export function ReviewsSection({
                       className={cn(
                         "size-5",
                         s <= Math.round(Number(overallScore))
-                          ? "fill-[#ffcc00] text-[#ffcc00]"
-                          : "fill-[#ffcc00]/30 text-[#ffcc00]/30",
+                          ? "fill-amber-600 text-amber-600 dark:fill-[#ffcc00] dark:text-[#ffcc00]"
+                          : "fill-amber-600/30 text-amber-600/30 dark:fill-[#ffcc00]/30 dark:text-[#ffcc00]/30",
                       )}
                     />
                   ))}
@@ -259,7 +259,7 @@ export function ReviewsSection({
                 <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
                   {totalCountLabel}
                 </p>
-                <div className="flex items-center justify-center sm:justify-start gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                <div className="flex items-center justify-center sm:justify-start gap-1.5 text-xs text-emerald-800 dark:text-emerald-400 font-semibold">
                   <ShieldCheck className="size-3.5" />
                   <span>100% Verified Rentals</span>
                 </div>
@@ -272,7 +272,7 @@ export function ReviewsSection({
                 <div key={item.stars} className="flex items-center gap-3 text-xs">
                   <span className="w-12 font-bold text-foreground shrink-0 flex items-center gap-1">
                     <span>{item.stars}</span>
-                    <Star className="size-3 fill-amber-500 text-amber-500" />
+                    <Star className="size-3 fill-amber-700 text-amber-700 dark:fill-amber-500 dark:text-amber-500" />
                   </span>
                   <div className="h-2.5 flex-1 rounded-full bg-muted overflow-hidden">
                     <div
@@ -315,12 +315,12 @@ export function ReviewsSection({
                 {/* Top Badge: Verified Renter & Car Type */}
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    <div className="flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-400">
                       <CheckCircle2 className="size-3" />
                       <span>Verified Renter</span>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-bold text-foreground">
-                      <Car className="size-3 text-[#ffcc00]" />
+                      <Car className="size-3 text-amber-800 dark:text-[#ffcc00]" />
                       <span>{currentReview.carName}</span>
                     </span>
                   </div>
@@ -338,7 +338,7 @@ export function ReviewsSection({
                       className={cn(
                         "size-4",
                         s <= currentReview.rating
-                          ? "fill-[#ffcc00] text-[#ffcc00]"
+                          ? "fill-amber-600 text-amber-600 dark:fill-[#ffcc00] dark:text-[#ffcc00]"
                           : "fill-muted text-muted-foreground/30",
                       )}
                     />
@@ -421,7 +421,7 @@ export function ReviewsSection({
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="max-w-lg border-border bg-card text-card-foreground sm:rounded-3xl p-6 sm:p-7">
           <DialogHeader className="border-b border-border/70 pb-3 pr-8">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#ffcc00]">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">
               <Sparkles className="size-3.5" />
               <span>Rental Feedback</span>
             </div>
@@ -440,7 +440,7 @@ export function ReviewsSection({
             </div>
           ) : !isLoggedIn ? (
             <div className="py-8 text-center space-y-4">
-              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#ffcc00]/10 text-amber-600 dark:text-[#ffcc00]">
+              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#ffcc00]/10 text-amber-800 dark:text-[#ffcc00]">
                 <LogIn className="size-6" />
               </div>
               <div className="space-y-1">
@@ -460,7 +460,7 @@ export function ReviewsSection({
             </div>
           ) : completedBookings.length === 0 ? (
             <div className="py-8 text-center space-y-4">
-              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-800 dark:text-amber-400">
                 <AlertCircle className="size-6" />
               </div>
               <div className="space-y-1">
@@ -528,14 +528,14 @@ export function ReviewsSection({
                         className={cn(
                           "size-7 transition-colors",
                           star <= activeStars
-                            ? "fill-[#ffcc00] text-[#ffcc00] drop-shadow-[0_0_8px_rgba(255,204,0,0.4)]"
+                            ? "fill-amber-600 text-amber-600 dark:fill-[#ffcc00] dark:text-[#ffcc00] drop-shadow-[0_0_8px_rgba(255,204,0,0.4)]"
                             : "fill-muted text-muted-foreground/40",
                         )}
                       />
                     </button>
                   ))}
                 </div>
-                <p className="text-xs font-bold text-amber-600 dark:text-[#ffcc00]">
+                <p className="text-xs font-bold text-amber-800 dark:text-[#ffcc00]">
                   {activeStars === 5
                     ? "5 - Excellent"
                     : activeStars === 4

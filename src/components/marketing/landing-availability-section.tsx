@@ -49,21 +49,19 @@ export function LandingAvailabilitySection({
   const paramPickupTime = searchParams?.get("pickup_time") || "";
   const paramReturnTime = searchParams?.get("return_time") || "";
 
-  // Filters State
-  const [selectedCategory, setSelectedCategory] = React.useState<string>(paramType || "All");
+  // Filters State (initialized deterministically for SSR/hydration; URL params sync in useEffect)
+  const [selectedCategory, setSelectedCategory] = React.useState<string>("All");
 
   // Selected date/time range from search or user calendar clicks
-  const [selectedStart, setSelectedStart] = React.useState<string | undefined>(
-    paramStart || undefined,
-  );
-  const [selectedEnd, setSelectedEnd] = React.useState<string | undefined>(paramEnd || undefined);
-  const [selectedPickupTime, setSelectedPickupTime] = React.useState<string>(paramPickupTime);
-  const [selectedReturnTime, setSelectedReturnTime] = React.useState<string>(paramReturnTime);
+  const [selectedStart, setSelectedStart] = React.useState<string | undefined>(undefined);
+  const [selectedEnd, setSelectedEnd] = React.useState<string | undefined>(undefined);
+  const [selectedPickupTime, setSelectedPickupTime] = React.useState<string>("");
+  const [selectedReturnTime, setSelectedReturnTime] = React.useState<string>("");
 
   // Booking Flow Dialog state
   const [bookingDialogOpen, setBookingDialogOpen] = React.useState(false);
 
-  // Sync state if URL search parameters update
+  // Sync state from URL search parameters after hydration
   React.useEffect(() => {
     setSelectedCategory(paramType || "All");
     setSelectedStart(paramStart || undefined);
@@ -71,6 +69,42 @@ export function LandingAvailabilitySection({
     setSelectedPickupTime(paramPickupTime);
     setSelectedReturnTime(paramReturnTime);
   }, [paramType, paramStart, paramEnd, paramPickupTime, paramReturnTime]);
+
+  // Sync immediately on Hero search submit / reset events without SSR/hydration diffs
+  React.useEffect(() => {
+    const handleHeroSearch = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          type?: string;
+          pickupDate?: string;
+          returnDate?: string;
+          pickupTime?: string;
+          returnTime?: string;
+        }>
+      ).detail;
+      if (!detail) return;
+      setSelectedCategory(detail.type || "All");
+      setSelectedStart(detail.pickupDate || undefined);
+      setSelectedEnd(detail.returnDate || undefined);
+      setSelectedPickupTime(detail.pickupTime || "");
+      setSelectedReturnTime(detail.returnTime || "");
+    };
+
+    const handleHeroReset = () => {
+      setSelectedCategory("All");
+      setSelectedStart(undefined);
+      setSelectedEnd(undefined);
+      setSelectedPickupTime("");
+      setSelectedReturnTime("");
+    };
+
+    window.addEventListener("instacar:hero-search", handleHeroSearch);
+    window.addEventListener("instacar:hero-reset", handleHeroReset);
+    return () => {
+      window.removeEventListener("instacar:hero-search", handleHeroSearch);
+      window.removeEventListener("instacar:hero-reset", handleHeroReset);
+    };
+  }, []);
 
   // Selected car for interactive calendar inspection
   const [selectedCarId, setSelectedCarId] = React.useState<number>(() => {
@@ -138,6 +172,10 @@ export function LandingAvailabilitySection({
     setSelectedEnd(undefined);
     setSelectedPickupTime("");
     setSelectedReturnTime("");
+    if (typeof window !== "undefined" && (window.location.search || window.location.hash)) {
+      window.history.replaceState(null, "", "/");
+      window.dispatchEvent(new CustomEvent("instacar:hero-reset"));
+    }
   };
 
   const handleModifySearch = () => {
@@ -160,12 +198,12 @@ export function LandingAvailabilitySection({
         {/* Section Header */}
         <div className="mb-6 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ffcc00]/50 bg-[#ffcc00]/10 px-3.5 py-1 text-xs font-black uppercase tracking-wider text-amber-700 dark:text-[#ffcc00] mb-2 shadow-xs">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ffcc00]/50 bg-[#ffcc00]/10 px-3.5 py-1 text-xs font-black uppercase tracking-wider text-amber-800 dark:text-[#ffcc00] mb-2 shadow-xs">
               <CalendarRange className="size-3.5" />
               <span>Explore Our Fleet</span>
             </div>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-foreground">
-              Inspect Schedule &amp; <span className="text-amber-600 dark:text-[#ffcc00]">Book Instantly</span>
+              Inspect Schedule &amp; <span className="text-amber-800 dark:text-[#ffcc00]">Book Instantly</span>
             </h2>
             <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-xl">
               Select any vehicle to inspect its pricing tiers and live calendar, or search specific dates and times above to check availability.
@@ -214,7 +252,7 @@ export function LandingAvailabilitySection({
             <button
               type="button"
               onClick={handleResetFilters}
-              className="text-xs font-bold text-amber-600 dark:text-[#ffcc00] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+              className="text-xs font-bold text-amber-800 dark:text-[#ffcc00] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
             >
               <RotateCcw className="size-3.5" />
               <span>Reset Filters</span>
@@ -229,7 +267,7 @@ export function LandingAvailabilitySection({
             <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-border/70 mb-3">
                 <span className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                  <CarFront className="size-4 text-[#ffcc00]" />
+                  <CarFront className="size-4 text-amber-800 dark:text-[#ffcc00]" />
                   {hasSearchedDates ? "Available Vehicles" : "Our Fleet"}
                 </span>
                 <span className="text-[11px] text-muted-foreground font-semibold">
@@ -276,7 +314,7 @@ export function LandingAvailabilitySection({
                         {/* Vehicle Details */}
                         <div className="min-w-0 flex-1 w-full sm:w-auto">
                           <div className="flex items-center justify-between gap-1">
-                            <h3 className="font-black text-sm sm:text-base text-foreground truncate group-hover:text-amber-600 dark:group-hover:text-[#ffcc00] transition-colors">
+                            <h3 className="font-black text-sm sm:text-base text-foreground truncate group-hover:text-amber-800 dark:group-hover:text-[#ffcc00] transition-colors">
                               {carName}
                             </h3>
                           </div>
@@ -401,7 +439,7 @@ export function LandingAvailabilitySection({
                       <span className="text-[10px] uppercase font-bold text-muted-foreground block">
                         Base 24h Tariff
                       </span>
-                      <span className="text-base font-black text-amber-600 dark:text-[#ffcc00]">
+                      <span className="text-base font-black text-amber-800 dark:text-[#ffcc00]">
                         <Money value={activeCar.price_24_hours ?? 0} />
                       </span>
                     </div>

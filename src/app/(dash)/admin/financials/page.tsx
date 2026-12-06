@@ -271,8 +271,10 @@ export default async function FinancialIntelligenceCenterPage({
                 <div className="relative flex-1 min-w-[180px]">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
+                    id="financials-overview-search"
                     type="text"
                     name="q"
+                    aria-label="Search brand, model, or plate"
                     defaultValue={query || ""}
                     placeholder="Search brand, model, plate..."
                     className="pl-9 text-xs font-semibold"
@@ -280,7 +282,9 @@ export default async function FinancialIntelligenceCenterPage({
                 </div>
 
                 <select
+                  id="financials-overview-ownership"
                   name="ownership"
+                  aria-label="Filter by ownership"
                   defaultValue={ownership}
                   className={cn(filterControlClass, "text-xs font-semibold min-w-[140px]")}
                 >
@@ -290,7 +294,9 @@ export default async function FinancialIntelligenceCenterPage({
                 </select>
 
                 <select
+                  id="financials-overview-branch"
                   name="branch"
+                  aria-label="Filter by branch"
                   defaultValue={selectedBranch ? String(selectedBranch) : ""}
                   className={cn(filterControlClass, "text-xs font-semibold min-w-[140px]")}
                 >
@@ -318,13 +324,13 @@ export default async function FinancialIntelligenceCenterPage({
           <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
               <div>
-                <h3 className="text-base font-bold text-foreground">Vehicle Profit & Loss Roster</h3>
+                <h2 className="text-base font-bold text-foreground">Vehicle Profit & Loss Roster</h2>
                 <p className="text-xs text-muted-foreground">Detailed breakdown by car, rental fees, and net margins</p>
               </div>
               <Dialog>
                 <DialogTrigger asChild>
                   <Button variant="outline" size="sm" className="gap-2 font-bold text-xs">
-                    <Receipt className="size-4 text-[#ffcc00]" />
+                    <Receipt className="size-4 text-amber-800 dark:text-[#ffcc00]" />
                     Manage Expense Ledger
                   </Button>
                 </DialogTrigger>
@@ -444,7 +450,9 @@ export default async function FinancialIntelligenceCenterPage({
             <input type="hidden" name="tab" value="revenue" />
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-xs md:p-4">
               <select
+                id="financials-revenue-year"
                 name="year"
+                aria-label="Select report year"
                 defaultValue={selectedYear}
                 className={cn(filterControlClass, "text-xs font-semibold min-w-[120px]")}
               >
@@ -456,7 +464,9 @@ export default async function FinancialIntelligenceCenterPage({
               </select>
 
               <select
+                id="financials-revenue-period"
                 name="period"
+                aria-label="Select report period"
                 defaultValue={selectedPeriod}
                 className={cn(filterControlClass, "text-xs font-semibold min-w-[140px]")}
               >
@@ -467,7 +477,9 @@ export default async function FinancialIntelligenceCenterPage({
               </select>
 
               <select
+                id="financials-revenue-branch"
                 name="branch"
+                aria-label="Filter revenue by branch"
                 defaultValue={selectedBranch ? String(selectedBranch) : ""}
                 className={cn(filterControlClass, "text-xs font-semibold min-w-[140px]")}
               >
@@ -590,7 +602,9 @@ export default async function FinancialIntelligenceCenterPage({
             <input type="hidden" name="tab" value="expenses" />
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-xs md:p-4">
               <select
+                id="financials-expenses-year"
                 name="year"
+                aria-label="Select expense year"
                 defaultValue={selectedYear}
                 className={cn(filterControlClass, "text-xs font-semibold min-w-[120px]")}
               >
@@ -602,7 +616,9 @@ export default async function FinancialIntelligenceCenterPage({
               </select>
 
               <select
+                id="financials-expenses-car"
                 name="car"
+                aria-label="Select vehicle"
                 defaultValue={targetCarId ? String(targetCarId) : ""}
                 className={cn(filterControlClass, "text-xs font-semibold min-w-[180px]")}
               >
@@ -720,7 +736,9 @@ export default async function FinancialIntelligenceCenterPage({
             <FilterBar action="/admin/financials" className="flex items-center gap-3">
               <input type="hidden" name="tab" value="income" />
               <select
+                id="financials-income-year"
                 name="year"
+                aria-label="Select fiscal year"
                 defaultValue={selectedYear}
                 className={cn(filterControlClass, "text-xs font-semibold min-w-[140px]")}
               >
@@ -795,10 +813,10 @@ export default async function FinancialIntelligenceCenterPage({
                             className={cn(
                               "text-[10px] font-bold rounded-full",
                               margin >= 30
-                                ? "border-emerald-500/30 text-emerald-500 bg-emerald-500/10"
+                                ? "border-emerald-500/30 text-emerald-800 dark:text-emerald-400 bg-emerald-500/10"
                                 : margin > 0
-                                  ? "border-amber-500/30 text-amber-500 bg-amber-500/10"
-                                  : "border-rose-500/30 text-rose-500 bg-rose-500/10",
+                                  ? "border-amber-500/30 text-amber-800 dark:text-amber-400 bg-amber-500/10"
+                                  : "border-rose-500/30 text-rose-700 dark:text-rose-400 bg-rose-500/10",
                             )}
                           >
                             {margin.toFixed(1)}%

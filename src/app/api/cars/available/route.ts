@@ -51,7 +51,7 @@ export async function OPTIONS() {
  *   - branch_id / branchId:         Branch ID number (optional)
  *
  * Live URL:
- *   GET https://instacar.vercel.app/api/cars/available?start=2026-11-10&end=2026-11-12
+ *   GET https://www.instacarbookings.com/api/cars/available?start=2026-11-10&end=2026-11-12
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -214,7 +214,10 @@ export async function GET(request: NextRequest) {
     const available = cars.filter((car) => !busyIds.has(car.id));
 
     // 4. Format available units for frontend / bots / Messenger
-    const appOrigin = process.env.NEXT_PUBLIC_APP_URL || "https://instacar.vercel.app";
+    const appOrigin =
+      process.env.NEXT_PUBLIC_APP_URL ??
+      process.env.NEXT_PUBLIC_SITE_URL ??
+      "https://www.instacarbookings.com";
 
     const formattedCars = available.map((car) => {
       const brand = car.brand || "Vehicle";

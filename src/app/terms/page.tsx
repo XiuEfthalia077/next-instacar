@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, CarFront, FileText, ShieldCheck } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | InstaCar",
+  title: "Terms of Service",
   description: "Terms and conditions governing the rental and reservation of vehicles with InstaCar.",
 };
 

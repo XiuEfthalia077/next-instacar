@@ -192,7 +192,7 @@ export default async function UserMyBookingsPage({
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border/80 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#ffcc00]">
+                  <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">
                     <Sparkles className="size-3.5" />
                     Current Booking Progress
                   </span>
@@ -200,9 +200,9 @@ export default async function UserMyBookingsPage({
                     #BK-{activeTrip.id}
                   </span>
                 </div>
-                <h3 className="mt-1 text-base font-extrabold text-foreground">
+                <h2 className="mt-1 text-base font-extrabold text-foreground">
                   {carName} ({activeTrip.cars?.type || "Sedan"})
-                </h3>
+                </h2>
               </div>
               <div className="flex items-center gap-2">
                 <StatusBadge
@@ -235,10 +235,11 @@ export default async function UserMyBookingsPage({
           </>
         }
       >
-        <FilterField label="Search Vehicle or ID">
+        <FilterField label="Search Vehicle or ID" htmlFor="mybookings-search">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
+              id="mybookings-search"
               type="text"
               name="search"
               defaultValue={searchParam(params, "search")}
@@ -248,8 +249,9 @@ export default async function UserMyBookingsPage({
           </div>
         </FilterField>
 
-        <FilterField label="Status">
+        <FilterField label="Status" htmlFor="mybookings-status">
           <select
+            id="mybookings-status"
             name="status"
             defaultValue={statusFilter}
             className={filterControlClass}
