@@ -50,10 +50,12 @@ import { BookingMobileCard } from "@/components/dashboard/booking-mobile-card";
 import { getSupabase, requireRole } from "@/lib/auth";
 import { listBookings, actionCheckManualList, type BookingRow } from "@/lib/data/bookings";
 import { listBranches } from "@/lib/data/cars";
+import { OPEN_BOOKING_STATUSES } from "@/lib/data/legacy-status";
 import { branchFilter, fetchRows, readPage, readPerPage } from "@/lib/data/scope";
 import { formatDate, manilaToday } from "@/lib/datetime";
 import { readFlash, searchParam } from "@/lib/flash";
 import { BUCKETS, signedFileUrls } from "@/lib/storage";
+import { getAdminClient } from "@/lib/supabase-admin";
 import { cn } from "@/lib/utils";
 
 const STATUS_TABS = ["All", "Confirmed", "Completed", "Cancelled"] as const;
@@ -247,21 +249,29 @@ export default async function AdminBookingsManualPage({
 
   const carIds = carRows.map((car) => car.id);
 
+  const availabilityDb = getAdminClient() ?? supabase;
+
   const [busyRows, schedRows] = await Promise.all([
     carIds.length
       ? fetchRows<BusyBooking>(
-          supabase
+          availabilityDb
             .from("bookings")
             .select("car_id, start_date, end_date, pickup_time, return_time")
             .in("car_id", carIds)
-            .not("status", "in", "(Cancelled,Completed)"),
+            .in("status", OPEN_BOOKING_STATUSES),
         )
       : [],
     carIds.length
-      ? fetchRows<{ car_id: number; start_date: string; end_date: string }>(
-          supabase
+      ? fetchRows<{
+          car_id: number;
+          start_date: string;
+          end_date: string;
+          start_time?: string | null;
+          end_time?: string | null;
+        }>(
+          availabilityDb
             .from("car_schedules")
-            .select("car_id, start_date, end_date")
+            .select("car_id, start_date, end_date, start_time, end_time")
             .in("car_id", carIds),
         )
       : [],
@@ -281,8 +291,8 @@ export default async function AdminBookingsManualPage({
     if (sched.car_id == null || !sched.start_date || !sched.end_date) continue;
     const list = busyByCar.get(sched.car_id) ?? [];
     list.push({
-      start: `${sched.start_date}T00:00:00`,
-      end: `${sched.end_date}T23:59:59`,
+      start: `${sched.start_date}T${sched.start_time ?? "00:00:00"}`,
+      end: `${sched.end_date}T${sched.end_time ?? "23:59:59"}`,
     });
     busyByCar.set(sched.car_id, list);
   }

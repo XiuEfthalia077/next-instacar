@@ -127,10 +127,6 @@ export function FleetSection({ cars }: { cars: PopularCar[] }) {
                             <ShieldCheck className="size-3" />
                             Verified Fleet
                           </span>
-                          <span className="text-muted-foreground">&bull;</span>
-                          <span className="text-muted-foreground font-medium">
-                            Self-Drive / With Driver
-                          </span>
                         </div>
                       </div>
 

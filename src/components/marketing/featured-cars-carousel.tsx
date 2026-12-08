@@ -256,7 +256,7 @@ export function FeaturedCarsCarousel({
                       <span>{car.fuel_type || "Gasoline"}</span>
                     </p>
                     <p className="text-[10px] font-medium text-muted-foreground mt-1 truncate">
-                      Aircon &bull; Bluetooth &bull; Unlimited Miles
+                      Aircon &bull; Unlimited Miles
                     </p>
                   </div>
 

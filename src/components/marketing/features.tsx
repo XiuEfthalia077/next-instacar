@@ -12,7 +12,7 @@ import {
 const SERVICES = [
   {
     icon: Car,
-    title: "Flexible Self-Drive Rentals",
+    title: "Flexible Car Rentals",
     body: "Choose the exact duration you need with our 10-hour, 12-hour, or full 24-hour rental tiers. Perfect for daily commutes, provincial road trips, and business errands.",
     tag: "Flexible Tiers",
   },

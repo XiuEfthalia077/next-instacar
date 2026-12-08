@@ -183,10 +183,6 @@ export function UserCarCard({
                   <ShieldCheck className="size-3" />
                   Verified Fleet
                 </span>
-                <span className="text-muted-foreground">&bull;</span>
-                <span className="text-muted-foreground font-medium">
-                  Self-Drive / With Driver
-                </span>
               </div>
             </div>
 
@@ -229,9 +225,6 @@ export function UserCarCard({
             )}
             <span className="rounded-md border border-border/70 bg-background/60 px-2 py-0.5 font-semibold">
               Aircon
-            </span>
-            <span className="rounded-md border border-border/70 bg-background/60 px-2 py-0.5 font-semibold">
-              Bluetooth / CarPlay
             </span>
             <span className="rounded-md border border-border/70 bg-background/60 px-2 py-0.5 font-semibold text-foreground">
               Unlimited Miles

@@ -2,10 +2,17 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronRight, ChevronsLeft, ChevronsRight, LogOut, X } from "lucide-react";
 
 import { triggerTopLoader } from "@/components/common/top-loader";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { signOutAction } from "@/lib/actions/auth";
 import { ROLE_HOME, SIDEBAR_NAV, isNavParent } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { Branch, UserRole } from "@/lib/types";
@@ -48,6 +55,8 @@ export function Sidebar({
   role,
   open: mobileOpen = false,
   tabletCollapsed = false,
+  desktopCollapsed = false,
+  onToggleDesktopCollapse,
   onClose,
 }: {
   role: UserRole;
@@ -55,12 +64,15 @@ export function Sidebar({
   viewBranch?: string | number;
   open?: boolean;
   tabletCollapsed?: boolean;
+  desktopCollapsed?: boolean;
+  onToggleDesktopCollapse?: () => void;
   onClose?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const groups = SIDEBAR_NAV[role];
+  const isMinimized = desktopCollapsed && !mobileOpen;
 
   // Initialize with groups whose children match the current URL.
   // Because pathname and searchParams are identical on server and client,
@@ -152,14 +164,17 @@ export function Sidebar({
       <aside
         id="sidebar"
         className={cn(
-          "fixed inset-y-0 left-0 z-[1090] flex w-[280px] -translate-x-full flex-col overflow-y-auto border-r border-[#333] bg-black p-[20px_14px] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+          "fixed inset-y-0 left-0 z-[1090] flex w-[280px] -translate-x-full flex-col overflow-y-auto border-r border-[#333] bg-black p-[20px_14px] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
           // Mobile open state
           mobileOpen && "translate-x-0",
           // Tablet width & collapsible state
-          "md:w-[200px]",
           tabletCollapsed ? "md:-translate-x-full" : "md:translate-x-0",
-          // Laptop/Desktop layout (always visible and wider)
-          "lg:translate-x-0 lg:w-[240px] xl:w-[260px]",
+          // Desktop/Tablet minimized vs expanded width
+          isMinimized
+            ? "md:w-[72px] md:px-2.5 md:py-4 lg:w-[72px] xl:w-[72px]"
+            : "md:w-[200px] lg:w-[240px] xl:w-[260px]",
+          // Laptop/Desktop layout (always visible)
+          "lg:translate-x-0",
         )}
       >
         <button
@@ -171,31 +186,69 @@ export function Sidebar({
           <X className="size-6" />
         </button>
 
-        <div className="mb-4 px-2">
-          <Link
-            href={ROLE_HOME[role] || "/admin/dashboard"}
-            className="block group"
-            title="Go to Dashboard"
-          >
-            <div className="text-[24px] font-extrabold leading-none tracking-[-0.5px] text-white transition-opacity group-hover:opacity-90">
-              InstaCar
-              <span className="text-[#FFD700]">.</span>
-            </div>
-            <small
-              className="mt-1 block text-[10px] font-extrabold uppercase tracking-wide text-[#FFD700]"
+        {isMinimized ? (
+          <div className="mb-4 flex flex-col items-center gap-2.5">
+            <Link
+              href={ROLE_HOME[role] || "/admin/dashboard"}
+              className="flex size-10 items-center justify-center rounded-xl bg-[#FFD700] text-sm font-black tracking-tight text-black shadow-[0_4px_12px_rgba(255,215,0,0.25)] transition-transform hover:scale-105"
+              title={`InstaCar (${role} Portal) — Go to Dashboard`}
+              aria-label="InstaCar Dashboard"
             >
-              {role} Portal
-            </small>
-          </Link>
-        </div>
+              IC.
+            </Link>
+            <button
+              type="button"
+              onClick={onToggleDesktopCollapse}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="hidden md:inline-flex size-8 items-center justify-center rounded-lg border border-[#333] bg-[#121212] text-[#BBBBBB] transition-colors hover:border-[#FFD700]/60 hover:bg-[#1A1A1A] hover:text-[#FFD700] cursor-pointer"
+            >
+              <ChevronsRight className="size-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="mb-4 flex items-center justify-between gap-2 px-2">
+            <Link
+              href={ROLE_HOME[role] || "/admin/dashboard"}
+              className="block min-w-0 group"
+              title="Go to Dashboard"
+            >
+              <div className="text-[24px] font-extrabold leading-none tracking-[-0.5px] text-white transition-opacity group-hover:opacity-90">
+                InstaCar
+                <span className="text-[#FFD700]">.</span>
+              </div>
+              <small
+                className="mt-1 block text-[10px] font-extrabold uppercase tracking-wide text-[#FFD700]"
+              >
+                {role} Portal
+              </small>
+            </Link>
+
+            <button
+              type="button"
+              onClick={onToggleDesktopCollapse}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="hidden md:inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-[#333] bg-[#121212] text-[#BBBBBB] transition-colors hover:border-[#FFD700]/60 hover:bg-[#1A1A1A] hover:text-[#FFD700] cursor-pointer"
+            >
+              <ChevronsLeft className="size-4" />
+            </button>
+          </div>
+        )}
 
         <nav aria-label="Sidebar navigation" className="flex-1">
-          {groups.map((group) => (
+          {groups.map((group, groupIdx) => (
             <div key={group.section ?? group.items[0]?.label}>
               {group.section ? (
-                <div className="mb-2.5 mt-6 px-2.5 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#666]">
-                  {group.section}
-                </div>
+                isMinimized ? (
+                  groupIdx > 0 ? (
+                    <div className="my-2.5 h-px bg-[#222]" aria-hidden="true" />
+                  ) : null
+                ) : (
+                  <div className="mb-2.5 mt-6 px-2.5 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#666]">
+                    {group.section}
+                  </div>
+                )
               ) : null}
 
               <ul className="flex list-none flex-col px-0">
@@ -214,15 +267,21 @@ export function Sidebar({
                           prefetch={true}
                           onClick={() => handleLinkClick(entry.href)}
                           onMouseEnter={() => router.prefetch(entry.href)}
+                          title={isMinimized ? entry.label : undefined}
+                          aria-label={entry.label}
                           className={cn(
-                            "relative mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 min-h-[44px] text-[13px] transition-colors",
+                            "relative mb-1 flex min-h-[44px] w-full items-center rounded-lg text-[13px] transition-colors",
+                            isMinimized ? "justify-center px-0" : "gap-3 px-3 py-2.5",
                             active
-                              ? "bg-[#FFD700] font-bold text-black shadow-[0_4px_15px_rgba(255,215,0,0.3)] before:absolute before:-left-3.5 before:top-1/2 before:h-[70%] before:w-1 before:-translate-y-1/2 before:rounded-[10px] before:bg-[#FFD700]"
+                              ? cn(
+                                  "bg-[#FFD700] font-bold text-black shadow-[0_4px_15px_rgba(255,215,0,0.3)] before:absolute before:top-1/2 before:h-[70%] before:w-1 before:-translate-y-1/2 before:rounded-[10px] before:bg-[#FFD700]",
+                                  isMinimized ? "before:-left-2.5" : "before:-left-3.5",
+                                )
                               : "text-[#EEEEEE] hover:bg-[#1A1A1A] hover:text-[#FFD700]",
                           )}
                         >
                           <Icon className="size-4 shrink-0" />
-                          {entry.label}
+                          {!isMinimized && <span className="truncate">{entry.label}</span>}
                         </Link>
                       </li>
                     );
@@ -233,6 +292,61 @@ export function Sidebar({
                     isHrefActive(pathname, searchParams, child.href),
                   );
                   const Icon = entry.icon;
+
+                  if (isMinimized) {
+                    return (
+                      <li key={entry.label}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              title={entry.label}
+                              aria-label={entry.label}
+                              className={cn(
+                                "relative mb-1 flex min-h-[44px] w-full items-center justify-center rounded-lg px-0 text-[13px] transition-colors cursor-pointer",
+                                hasActiveChild
+                                  ? "bg-[#1A1A1A] font-bold text-[#FFD700] before:absolute before:-left-2.5 before:top-1/2 before:h-[70%] before:w-1 before:-translate-y-1/2 before:rounded-[10px] before:bg-[#FFD700]"
+                                  : "text-[#EEEEEE] hover:bg-[#1A1A1A] hover:text-[#FFD700]",
+                              )}
+                            >
+                              <Icon className="size-4 shrink-0" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            side="right"
+                            align="start"
+                            sideOffset={10}
+                            className="z-[1200] w-52 rounded-xl border border-[#333] bg-[#0a0a0a] p-1.5 text-[#EEEEEE] shadow-2xl"
+                          >
+                            <div className="px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#FFD700]">
+                              {entry.label}
+                            </div>
+                            {entry.children.map((child) => {
+                              const ChildIcon = child.icon;
+                              const active = isHrefActive(pathname, searchParams, child.href);
+                              return (
+                                <DropdownMenuItem key={child.href} asChild>
+                                  <Link
+                                    href={child.href}
+                                    onClick={() => handleLinkClick(child.href)}
+                                    className={cn(
+                                      "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors",
+                                      active
+                                        ? "bg-[#FFD700] font-bold text-black"
+                                        : "text-[#EEEEEE] hover:bg-[#1A1A1A] hover:text-[#FFD700]",
+                                    )}
+                                  >
+                                    <ChildIcon className="size-3.5 shrink-0" />
+                                    <span>{child.label}</span>
+                                  </Link>
+                                </DropdownMenuItem>
+                              );
+                            })}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </li>
+                    );
+                  }
 
                   return (
                     <li key={entry.label}>
@@ -279,6 +393,23 @@ export function Sidebar({
             </div>
           ))}
         </nav>
+
+        <div className="mt-4 border-t border-[#222] pt-3">
+          <form action={signOutAction}>
+            <button
+              type="submit"
+              title="Sign Out"
+              aria-label="Sign Out"
+              className={cn(
+                "flex min-h-[44px] w-full items-center rounded-lg text-[13px] font-semibold text-red-400 transition-colors hover:bg-red-500/15 hover:text-red-300 cursor-pointer",
+                isMinimized ? "justify-center px-0" : "gap-3 px-3 py-2.5",
+              )}
+            >
+              <LogOut className="size-4 shrink-0" />
+              {!isMinimized && <span>Sign Out</span>}
+            </button>
+          </form>
+        </div>
       </aside>
     </>
   );

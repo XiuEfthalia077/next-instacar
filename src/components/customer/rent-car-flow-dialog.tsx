@@ -2,7 +2,6 @@
 
 import {
   AlertCircle,
-  Bluetooth,
   Calendar,
   Camera,
   Car,
@@ -49,14 +48,11 @@ import type { CarWithOwner } from "@/lib/data/cars";
 import { formatDate, formatTime } from "@/lib/datetime";
 import { getRateBreakdown, toTimestamp } from "@/lib/pricing";
 import { carImageUrl, carImageUrls, siteAssetUrl } from "@/lib/storage";
+import { type BlockedTimeRange, hasBlockedRangeConflict } from "@/lib/fleet-filters";
 import { cn } from "@/lib/utils";
 import { createClient, getVerifiedClientUser } from "@/utils/supabase/client";
 
-export type BlockedRange = {
-  start: string;
-  end: string;
-  reason?: "Booked" | "Maintenance" | string;
-};
+export type BlockedRange = BlockedTimeRange;
 
 type RentCarFlowDialogProps = {
   car: CarWithOwner;
@@ -439,11 +435,17 @@ export function RentCarFlowDialog({
       };
     }, [pickupDatetime, returnDatetime, car]);
 
-  // Calendar overlap check
+  // Calendar overlap check (respects boundary pickup/return times)
   const hasDateOverlap = React.useMemo(() => {
     if (!startDate || !endDate) return false;
-    return blockedRanges.some((r) => r.start <= endDate && r.end >= startDate);
-  }, [startDate, endDate, blockedRanges]);
+    return hasBlockedRangeConflict(
+      blockedRanges,
+      startDate,
+      pickupTime || "00:00:00",
+      endDate,
+      returnTime || "23:59:59",
+    );
+  }, [startDate, endDate, pickupTime, returnTime, blockedRanges]);
 
   const handleConfirmBookingClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -671,14 +673,10 @@ export function RentCarFlowDialog({
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1.5">
                       Included Vehicle Features
                     </p>
-                    <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold text-foreground">
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold text-foreground">
                       <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-2 py-1">
                         <Snowflake className="size-3 text-[#b38a00] dark:text-[#ffcc00] shrink-0" />
                         <span>Aircon</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-2 py-1">
-                        <Bluetooth className="size-3 text-[#b38a00] dark:text-[#ffcc00] shrink-0" />
-                        <span>Bluetooth / CarPlay</span>
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-2 py-1">
                         <Camera className="size-3 text-[#b38a00] dark:text-[#ffcc00] shrink-0" />

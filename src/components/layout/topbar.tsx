@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, Globe2, LogOut, Menu, MoonStar, Store, Sun, UserRound } from "lucide-react";
 
+import { NotificationBell } from "@/components/layout/notification-bell";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { signOutAction, switchBranchAction } from "@/lib/actions/auth";
 import { PANEL_TITLE, ROLE_HOME } from "@/lib/constants";
+import type { DashboardNotification } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 import type { AppSession, Branch } from "@/lib/types";
 
@@ -60,18 +62,40 @@ export function ThemeToggle({ className }: { className?: string } = {}) {
   );
 }
 
+function getInitials(name: string | null | undefined): string {
+  const parts = (name || "G").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "G";
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
+}
+
 export function Topbar({
   session,
   branches,
   onToggleSidebar,
+  notifications = [],
+  unreadCount = 0,
+  notificationsMuted = false,
+  onToggleMuteNotifications,
+  onTestNotificationSound,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
 }: {
   session: AppSession;
   branches: Branch[];
   onToggleSidebar?: () => void;
+  notifications?: DashboardNotification[];
+  unreadCount?: number;
+  notificationsMuted?: boolean;
+  onToggleMuteNotifications?: () => void;
+  onTestNotificationSound?: () => void;
+  onMarkNotificationRead?: (id: string) => void;
+  onMarkAllNotificationsRead?: () => void;
 }) {
-  const firstLetter = (session.name || "G").charAt(0).toUpperCase();
+  const initials = getInitials(session.name);
   const logoutFormRef = useRef<HTMLFormElement>(null);
   const homeHref = ROLE_HOME[session.role] || "/admin/dashboard";
+  const showNotifications = session.role === "admin" || session.role === "staff";
 
   const currentBranchName =
     session.viewBranch === "all"
@@ -192,6 +216,19 @@ export function Topbar({
             </DropdownMenu>
           ) : null}
 
+          {showNotifications && (
+            <NotificationBell
+              notifications={notifications}
+              unreadCount={unreadCount}
+              muted={notificationsMuted}
+              role={session.role}
+              onToggleMute={() => onToggleMuteNotifications?.()}
+              onTestSound={() => onTestNotificationSound?.()}
+              onMarkRead={(id) => onMarkNotificationRead?.(id)}
+              onMarkAllRead={() => onMarkAllNotificationsRead?.()}
+            />
+          )}
+
           <ThemeToggle />
 
           <DropdownMenu>
@@ -201,15 +238,15 @@ export function Topbar({
                 onClick={(e) => e.currentTarget.blur()}
                 className="flex size-11 sm:w-auto items-center justify-center sm:gap-2.5 rounded-xl border-[1.5px] border-black bg-white sm:px-3 sm:py-1.5 text-black transition-all hover:-translate-y-px hover:bg-[#f8fafc] hover:shadow-[0_4px_15px_rgba(0,0,0,0.12)] dark:border-[#facc15] dark:bg-[#18181b] dark:text-white dark:hover:bg-[#27272a] dark:hover:border-white dark:hover:shadow-[0_0_15px_rgba(255,255,255,0.35)] cursor-pointer"
               >
-                <span className="flex size-[34px] shrink-0 items-center justify-center rounded-lg bg-[#FFD700] text-sm font-extrabold text-black">
-                  {firstLetter}
+                <span className="flex size-[34px] shrink-0 items-center justify-center rounded-lg bg-[#FFD700] text-xs font-extrabold text-black">
+                  {initials}
                 </span>
-                <span className="hidden text-start md:block">
-                  <span className="block text-xs font-bold leading-none">
-                    {session.name}
+                <span className="hidden min-w-0 max-w-[165px] lg:max-w-[210px] text-start md:block">
+                  <span className="block truncate text-xs font-bold leading-tight text-foreground">
+                    {session.name || "User"}
                   </span>
-                  <span className="block text-[10px] font-extrabold text-[#ccac00]">
-                    ACTIVE
+                  <span className="block truncate text-[11px] font-medium leading-tight text-[#6c757d] dark:text-[#a1a1aa]">
+                    {session.email}
                   </span>
                 </span>
               </button>
@@ -217,11 +254,12 @@ export function Topbar({
 
             <DropdownMenuContent
               align="end"
-              className="min-w-[200px] rounded-xl bg-white p-1.5 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1)] dark:bg-[#18181b] dark:shadow-[0_10px_25px_-5px_rgba(0,0,0,0.6)]"
+              className="min-w-[220px] max-w-[280px] rounded-xl bg-white p-1.5 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1)] dark:bg-[#18181b] dark:shadow-[0_10px_25px_-5px_rgba(0,0,0,0.6)]"
             >
               <div className="px-3 py-2 border-b border-border/60 mb-1">
                 <p className="text-xs font-bold text-foreground truncate">{session.name || "User"}</p>
-                <p className="text-[10px] text-muted-foreground uppercase font-extrabold tracking-wider">{session.role} portal</p>
+                <p className="text-[11px] text-muted-foreground truncate">{session.email}</p>
+                <p className="mt-0.5 text-[10px] text-[#8a6a00] dark:text-[#FFD700] uppercase font-extrabold tracking-wider">{session.role} portal</p>
               </div>
 
               {/* Mobile Admin Branch Switcher in Menu */}

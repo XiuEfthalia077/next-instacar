@@ -44,6 +44,7 @@ import { bookingPhotoKey } from "@/lib/storage";
 import { insertBranchId } from "@/lib/data/scope";
 import { getAdminClient } from "@/lib/supabase-admin";
 import { bookingMutex } from "@/lib/concurrency";
+import { OPEN_BOOKING_STATUSES } from "@/lib/data/legacy-status";
 import type { AppSession } from "@/lib/types";
 
 /* ------------------------------------------------------------------ */
@@ -133,6 +134,10 @@ function refreshBookingViews(bookingId: number) {
   revalidatePath(`/shared/booking_details/${bookingId}`);
   revalidatePath("/user/mybookings");
   revalidatePath("/user/dashboard");
+  revalidatePath("/user/cars");
+  revalidatePath("/operator/view_car");
+  revalidatePath("/availability");
+  revalidatePath("/");
 }
 
 type BookingRow = {
@@ -219,15 +224,17 @@ async function notifyAsync(to: string, mail: { subject: string; html: string }) 
 }
 
 /**
- * Overlap check — the legacy SQL
+ * Overlap check — matches
  *
  *   requested_start < existing_end AND requested_end > existing_start
- *   AND status NOT IN ('Cancelled', 'Completed')
+ *   AND status IN ('Pending', 'Confirmed', 'Released')
  */
 async function hasOverlap(options: {
   carId: number;
   start: string;
   end: string;
+  pickupTime?: string | null;
+  returnTime?: string | null;
   excludeBookingId?: number;
 }): Promise<boolean> {
   const supabase = await getSupabase();
@@ -238,16 +245,22 @@ async function hasOverlap(options: {
       .from("bookings")
       .select("id, start_date, end_date, pickup_time, return_time")
       .eq("car_id", options.carId)
-      .not("status", "in", "(Cancelled,Completed)"),
+      .in("status", OPEN_BOOKING_STATUSES),
     db
       .from("car_schedules")
-      .select("id, start_date, end_date")
+      .select("id, start_date, end_date, start_time, end_time")
       .eq("car_id", options.carId),
   ]);
   const data = bookingsRes.data;
 
-  const requestedStart = wallClockTimestamp(options.start, "00:00:00");
-  const requestedEnd = wallClockTimestamp(options.end, "23:59:59");
+  const requestedStart = wallClockTimestamp(
+    options.start,
+    options.pickupTime || "00:00:00",
+  );
+  const requestedEnd = wallClockTimestamp(
+    options.end,
+    options.returnTime || "23:59:59",
+  );
 
   for (const row of (data ?? []) as {
     id: number;
@@ -276,9 +289,17 @@ async function hasOverlap(options: {
     id: number;
     start_date: string;
     end_date: string;
+    start_time?: string | null;
+    end_time?: string | null;
   }[]) {
-    const schedStart = wallClockTimestamp(sched.start_date, "00:00:00");
-    const schedEnd = wallClockTimestamp(sched.end_date, "23:59:59");
+    const schedStart = wallClockTimestamp(
+      sched.start_date,
+      sched.start_time ?? "00:00:00",
+    );
+    const schedEnd = wallClockTimestamp(
+      sched.end_date,
+      sched.end_time ?? "23:59:59",
+    );
 
     if (requestedStart < schedEnd && requestedEnd > schedStart) {
       return true;
@@ -286,6 +307,52 @@ async function hasOverlap(options: {
   }
 
   return false;
+}
+
+/**
+ * Syncs `cars.status` after a booking status mutation using a privileged client
+ * so staff/operator actions are not silently dropped by `cars_update` RLS.
+ * Preserves `Maintenance` and keeps `Active` if another trip is still `Released`.
+ */
+async function syncCarStatusForBookingChange(
+  db: NonNullable<ReturnType<typeof getAdminClient>> | Awaited<ReturnType<typeof getSupabase>>,
+  carId: number | null | undefined,
+  targetStatus: "Active" | "Available",
+) {
+  if (!carId) return;
+
+  const { data: carRow, error: fetchErr } = await db
+    .from("cars")
+    .select("id, status")
+    .eq("id", carId)
+    .maybeSingle();
+
+  if (fetchErr || !carRow) {
+    if (fetchErr) console.error("[syncCarStatus] Failed to read car:", fetchErr.message);
+    return;
+  }
+
+  if (carRow.status === "Maintenance") return;
+
+  if (targetStatus === "Available") {
+    const { data: activeTrips } = await db
+      .from("bookings")
+      .select("id")
+      .eq("car_id", carId)
+      .eq("status", "Released")
+      .limit(1);
+
+    if (activeTrips && activeTrips.length > 0) return;
+  }
+
+  const { error: updateErr } = await db
+    .from("cars")
+    .update({ status: targetStatus })
+    .eq("id", carId);
+
+  if (updateErr) {
+    console.error(`[syncCarStatus] Failed to update car #${carId} to ${targetStatus}:`, updateErr.message);
+  }
 }
 
 /** Car pricing columns used by the legacy calculator. */
@@ -426,25 +493,23 @@ export async function updateBookingStatusAction(formData: FormData) {
 
   const now = new Date().toISOString();
   const actor = session.userId;
+  const db = getAdminClient() ?? supabase;
 
   /* ---------------- Released ---------------- */
   if (newStatus === "Released") {
-    const [bookingUpdate] = await Promise.all([
-      supabase
-        .from("bookings")
-        .update({
-          status: "Released",
-          last_action_by: actor,
-          last_action_at: now,
-          last_action_type: "Released",
-        })
-        .eq("id", bookingId),
-      booking.car_id
-        ? supabase.from("cars").update({ status: "Active" }).eq("id", booking.car_id)
-        : Promise.resolve({ error: null }),
-    ]);
+    const bookingUpdate = await db
+      .from("bookings")
+      .update({
+        status: "Released",
+        last_action_by: actor,
+        last_action_at: now,
+        last_action_type: "Released",
+      })
+      .eq("id", bookingId);
 
     if (bookingUpdate.error) flashRedirect(back, "error", `Failed to update booking: ${bookingUpdate.error.message}`);
+
+    await syncCarStatusForBookingChange(db, booking.car_id, "Active");
 
     after(async () => {
       try {
@@ -489,25 +554,22 @@ export async function updateBookingStatusAction(formData: FormData) {
       const newTotal = priceFor(car, actualHours);
       const additionalFee = newTotal - originalTotal;
 
-      const [extUpdate] = await Promise.all([
-        supabase
-          .from("bookings")
-          .update({
-            status: "Completed",
-            extension_hours: extensionHours,
-            extension_price: additionalFee,
-            total_price: newTotal,
-            last_action_by: actor,
-            last_action_at: now,
-            last_action_type: "Completed",
-          })
-          .eq("id", bookingId),
-        booking.car_id
-          ? supabase.from("cars").update({ status: "Available" }).eq("id", booking.car_id)
-          : Promise.resolve({ error: null }),
-      ]);
+      const extUpdate = await db
+        .from("bookings")
+        .update({
+          status: "Completed",
+          extension_hours: extensionHours,
+          extension_price: additionalFee,
+          total_price: newTotal,
+          last_action_by: actor,
+          last_action_at: now,
+          last_action_type: "Completed",
+        })
+        .eq("id", bookingId);
 
       if (extUpdate.error) flashRedirect(back, "error", `Failed to update booking: ${extUpdate.error.message}`);
+
+      await syncCarStatusForBookingChange(db, booking.car_id, "Available");
 
       after(async () => {
         try {
@@ -537,22 +599,19 @@ export async function updateBookingStatusAction(formData: FormData) {
       );
     }
 
-    const [bookingUpdate] = await Promise.all([
-      supabase
-        .from("bookings")
-        .update({
-          status: "Completed",
-          last_action_by: actor,
-          last_action_at: now,
-          last_action_type: "Completed",
-        })
-        .eq("id", bookingId),
-      booking.car_id
-        ? supabase.from("cars").update({ status: "Available" }).eq("id", booking.car_id)
-        : Promise.resolve({ error: null }),
-    ]);
+    const bookingUpdate = await db
+      .from("bookings")
+      .update({
+        status: "Completed",
+        last_action_by: actor,
+        last_action_at: now,
+        last_action_type: "Completed",
+      })
+      .eq("id", bookingId);
 
     if (bookingUpdate.error) flashRedirect(back, "error", `Failed to update booking: ${bookingUpdate.error.message}`);
+
+    await syncCarStatusForBookingChange(db, booking.car_id, "Available");
 
     after(async () => {
       try {
@@ -591,25 +650,22 @@ export async function updateBookingStatusAction(formData: FormData) {
     }
 
     if (!rpcHandled) {
-      // 2. Optimized parallel database mutation (single network roundtrip)
-      const [bookingUpdate] = await Promise.all([
-        supabase
-          .from("bookings")
-          .update({
-            status: "Confirmed",
-            last_action_by: actor,
-            last_action_at: now,
-            last_action_type: "Confirmed",
-          })
-          .eq("id", bookingId),
-        booking.car_id
-          ? supabase.from("cars").update({ status: "Active" }).eq("id", booking.car_id)
-          : Promise.resolve({ error: null }),
-      ]);
+      // 2. Fallback database mutation
+      const bookingUpdate = await db
+        .from("bookings")
+        .update({
+          status: "Confirmed",
+          last_action_by: actor,
+          last_action_at: now,
+          last_action_type: "Confirmed",
+        })
+        .eq("id", bookingId);
 
       if (bookingUpdate.error) {
         flashRedirect(back, "error", `Failed to update booking: ${bookingUpdate.error.message}`);
       }
+
+      await syncCarStatusForBookingChange(db, booking.car_id, "Active");
     }
 
     // 3. Decoupled background email dispatch using Next.js after()
@@ -627,23 +683,20 @@ export async function updateBookingStatusAction(formData: FormData) {
 
   /* ---------------- Cancelled ---------------- */
   if (newStatus === "Cancelled") {
-    const [bookingUpdate] = await Promise.all([
-      supabase
-        .from("bookings")
-        .update({
-          status: "Cancelled",
-          total_price: 500,
-          last_action_by: actor,
-          last_action_at: now,
-          last_action_type: "Cancelled",
-        })
-        .eq("id", bookingId),
-      booking.car_id
-        ? supabase.from("cars").update({ status: "Available" }).eq("id", booking.car_id)
-        : Promise.resolve({ error: null }),
-    ]);
+    const bookingUpdate = await db
+      .from("bookings")
+      .update({
+        status: "Cancelled",
+        total_price: 500,
+        last_action_by: actor,
+        last_action_at: now,
+        last_action_type: "Cancelled",
+      })
+      .eq("id", bookingId);
 
     if (bookingUpdate.error) flashRedirect(back, "error", `Failed to update booking: ${bookingUpdate.error.message}`);
+
+    await syncCarStatusForBookingChange(db, booking.car_id, "Available");
 
     after(async () => {
       try {
@@ -690,6 +743,8 @@ export async function addManualBookingAction(formData: FormData) {
     carId,
     start: startDate,
     end: endDate,
+    pickupTime,
+    returnTime,
   });
 
   if (overlap && !overrideConflict) {
@@ -780,7 +835,13 @@ export async function addManualBookingAction(formData: FormData) {
   let inserted: { id: number } | null = null;
   const releaseLock = await bookingMutex.lock(`car:${carId}`);
   try {
-    const raceOverlap = await hasOverlap({ carId, start: startDate, end: endDate });
+    const raceOverlap = await hasOverlap({
+      carId,
+      start: startDate,
+      end: endDate,
+      pickupTime,
+      returnTime,
+    });
     if (raceOverlap && !overrideConflict) {
       flashRedirect(
         home,
@@ -961,6 +1022,8 @@ export async function updateBookingAction(formData: FormData) {
     carId,
     start: startDate,
     end: endDate,
+    pickupTime,
+    returnTime,
     excludeBookingId: bookingId,
   });
 
@@ -1175,6 +1238,8 @@ export async function updateReservationAction(formData: FormData) {
     carId,
     start: startDate,
     end: endDate,
+    pickupTime,
+    returnTime,
     excludeBookingId: bookingId,
   });
 
@@ -1228,6 +1293,8 @@ export async function updateReservationAction(formData: FormData) {
       carId,
       start: startDate,
       end: endDate,
+      pickupTime,
+      returnTime,
       excludeBookingId: bookingId,
     });
     if (raceOverlap) {
@@ -1413,7 +1480,7 @@ export async function getAvailableVehiclesAction(options: {
     .from("bookings")
     .select("id, car_id, start_date, end_date, pickup_time, return_time")
     .in("car_id", carIds)
-    .not("status", "in", "(Cancelled,Completed)");
+    .in("status", OPEN_BOOKING_STATUSES);
 
   if (options.excludeBookingId) {
     bookingQuery = bookingQuery.neq("id", options.excludeBookingId);
@@ -1423,7 +1490,7 @@ export async function getAvailableVehiclesAction(options: {
     bookingQuery,
     db
       .from("car_schedules")
-      .select("id, car_id, start_date, end_date")
+      .select("id, car_id, start_date, end_date, start_time, end_time")
       .in("car_id", carIds),
   ]);
 
@@ -1451,10 +1518,12 @@ export async function getAvailableVehiclesAction(options: {
     car_id: number | null;
     start_date: string;
     end_date: string;
+    start_time?: string | null;
+    end_time?: string | null;
   }[]) {
     if (!s.car_id || !s.start_date || !s.end_date) continue;
-    const sStart = wallClockTimestamp(s.start_date, "00:00:00");
-    const sEnd = wallClockTimestamp(s.end_date, "23:59:59");
+    const sStart = wallClockTimestamp(s.start_date, s.start_time ?? "00:00:00");
+    const sEnd = wallClockTimestamp(s.end_date, s.end_time ?? "23:59:59");
     if (reqStart < sEnd && reqEnd > sStart) {
       conflictedCarIds.add(s.car_id);
     }
@@ -1811,44 +1880,20 @@ export async function deleteBookingAction(formData: FormData) {
     flashRedirect(redirectTo, "error", `Failed to delete booking: ${deleteErr.message}`);
   }
 
-  // 4. Release vehicle back to Available if no other active booking holds it
+  // 4. Release vehicle back to Available if no other active trip holds it
   if (booking.car_id) {
     try {
-      const { data: otherBookings } = await supabase
-        .from("bookings")
-        .select("id")
-        .eq("car_id", booking.car_id)
-        .in("status", ["Confirmed", "Released"])
-        .limit(1);
-
-      if (!otherBookings || otherBookings.length === 0) {
-        const { data: carData } = await supabase
-          .from("cars")
-          .select("status")
-          .eq("id", booking.car_id)
-          .maybeSingle();
-
-        if (carData && carData.status !== "Maintenance") {
-          await supabase
-            .from("cars")
-            .update({ status: "Available" })
-            .eq("id", booking.car_id);
-        }
-      }
+      await syncCarStatusForBookingChange(supabase, booking.car_id, "Available");
     } catch (err) {
       console.error("[deleteBookingAction] Car status check error:", err);
     }
   }
 
   // 5. Revalidate cache
-  revalidatePath("/admin/bookings_online");
-  revalidatePath("/admin/bookings_manual");
-  revalidatePath("/admin/dashboard");
+  refreshBookingViews(bookingId);
   revalidatePath("/admin/analytics");
   revalidatePath("/admin/expenses");
   revalidatePath("/admin/calendar");
-  revalidatePath("/shared/calendar");
-  revalidatePath("/shared/cars");
 
   const destination =
     redirectTo === "/shared/booking_details" || redirectTo.startsWith("/shared/booking_details")
@@ -2076,7 +2121,13 @@ export async function createBookingAction(formData: FormData) {
   const car = await carPricing(carId);
   if (!car) flashRedirect(back, "error", "Vehicle not found.");
 
-  const overlap = await hasOverlap({ carId, start: startDate, end: endDate });
+  const overlap = await hasOverlap({
+    carId,
+    start: startDate,
+    end: endDate,
+    pickupTime,
+    returnTime,
+  });
   if (overlap) {
     flashRedirect(
       back,
@@ -2147,7 +2198,13 @@ export async function createBookingAction(formData: FormData) {
   let insertedBooking: { id: number } | null = null;
   const releaseLock = await bookingMutex.lock(`car:${carId}`);
   try {
-    const raceOverlap = await hasOverlap({ carId, start: startDate, end: endDate });
+    const raceOverlap = await hasOverlap({
+      carId,
+      start: startDate,
+      end: endDate,
+      pickupTime,
+      returnTime,
+    });
     if (raceOverlap) {
       flashRedirect(
         back,
@@ -2252,9 +2309,12 @@ export async function createBookingAction(formData: FormData) {
 
   revalidatePath("/user/mybookings");
   revalidatePath("/user/dashboard");
+  revalidatePath("/user/cars");
   revalidatePath("/admin/bookings_online");
   revalidatePath("/staff/bookings");
   revalidatePath("/shared/calendar");
+  revalidatePath("/availability");
+  revalidatePath("/");
 
   flashRedirect(
     "/user/mybookings",

@@ -12,9 +12,7 @@ import {
   Camera,
   CheckCircle2,
   X,
-  Radio,
   Eye,
-  Smartphone,
   Wind,
 } from "lucide-react";
 
@@ -38,9 +36,7 @@ interface CarGalleryModalProps {
 }
 
 const CAR_FEATURES = [
-  { icon: Smartphone, label: "Apple CarPlay & Android Auto" },
   { icon: Eye, label: "HD Backup Camera" },
-  { icon: Radio, label: "Bluetooth Streaming Audio" },
   { icon: Wind, label: "Dual Climate Aircon" },
 ];
 
@@ -224,7 +220,7 @@ function CarGalleryModalContent({
               <h3 className="text-xs font-black uppercase tracking-wider text-muted-foreground mb-2.5">
                 Included Vehicle Features
               </h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2">
                 {CAR_FEATURES.map((feat) => {
                   const Icon = feat.icon;
                   return (

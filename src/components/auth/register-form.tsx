@@ -21,6 +21,8 @@ export function RegisterForm() {
   const [state, formAction, isPending] = useActionState(signUpAction, IDLE_STATE);
   const [regStep, setRegStep] = useState<1 | 2>(1);
   const [step1Error, setStep1Error] = useState<string | null>(null);
+  const [step1Checking, setStep1Checking] = useState(false);
+  const [dismissedServerError, setDismissedServerError] = useState<string | null>(null);
 
   // Form input state to preserve inputs on validation failure
   const [name, setName] = useState("");
@@ -59,13 +61,11 @@ export function RegisterForm() {
   useEffect(() => {
     const trimmed = email.trim().toLowerCase();
     if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
-      setEmailExists(false);
-      setEmailChecking(false);
       return;
     }
 
-    setEmailChecking(true);
     const timer = setTimeout(async () => {
+      setEmailChecking(true);
       try {
         const res = await fetch(`/api/auth/check-email?email=${encodeURIComponent(trimmed)}`);
         if (res.ok) {
@@ -84,8 +84,12 @@ export function RegisterForm() {
     return () => clearTimeout(timer);
   }, [email]);
 
-  const handleNextStep = () => {
-    if (name.trim().length < 2) {
+  const handleNextStep = async () => {
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedPhone = phone.trim();
+
+    if (trimmedName.length < 2) {
       setStep1Error("Please enter your full name (at least 2 characters).");
       return;
     }
@@ -93,15 +97,36 @@ export function RegisterForm() {
       setStep1Error("Please enter a valid active email address.");
       return;
     }
-    if (emailChecking) {
-      setStep1Error("Checking email availability. Please wait a moment.");
-      return;
-    }
     if (emailExists) {
       setStep1Error("This email address is already registered. Please sign in or use another.");
       return;
     }
-    if (phone.trim().length < 7) {
+
+    if (emailChecking) {
+      setStep1Checking(true);
+      try {
+        const res = await fetch(`/api/auth/check-email?email=${encodeURIComponent(trimmedEmail)}`);
+        if (res.ok) {
+          const data = (await res.json()) as { exists?: boolean; valid?: boolean };
+          if (data.valid === false) {
+            setStep1Error("Please enter a valid active email address.");
+            return;
+          }
+          if (data.exists) {
+            setEmailExists(true);
+            setStep1Error("This email address is already registered. Please sign in or use another.");
+            return;
+          }
+        }
+      } catch {
+        // Non-blocking fallback: server signUpAction still validates uniqueness on Step 2 submit.
+      } finally {
+        setStep1Checking(false);
+        setEmailChecking(false);
+      }
+    }
+
+    if (trimmedPhone.length < 7) {
       setStep1Error("Please enter a valid mobile number.");
       return;
     }
@@ -116,6 +141,23 @@ export function RegisterForm() {
     setStep1Error(null);
     setRegStep(2);
   };
+
+  const handleStep1Submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    void handleNextStep();
+  };
+
+  const handleStep2Submit = (e: React.FormEvent<HTMLFormElement>) => {
+    if (regStep !== 2 || !hasPrimaryId || !hasSecondaryId || !hasBilling || !termsAccepted) {
+      e.preventDefault();
+    }
+  };
+
+  const showStep1ServerError =
+    Boolean(state.error) &&
+    regStep === 1 &&
+    state.error !== dismissedServerError &&
+    !/verification document|valid id|proof of billing|terms of service/i.test(state.error ?? "");
 
   const canSubmit =
     !isPending &&
@@ -177,7 +219,7 @@ export function RegisterForm() {
   }
 
   return (
-    <form action={formAction} encType="multipart/form-data" className="text-start">
+    <div className="text-start">
       {/* 2-Step Wizard Indicator */}
       <div className="mb-4 flex items-center gap-2 text-[11px] font-bold">
         <button
@@ -205,8 +247,12 @@ export function RegisterForm() {
         </div>
       </div>
 
-      {/* STEP 1: Create Account (kept mounted so FormData submits all fields) */}
-      <div className={regStep === 1 ? "space-y-3" : "hidden"}>
+      {/* STEP 1: Create Account (isolated form so Enter / Next never submits Step 2 prematurely) */}
+      <form
+        onSubmit={handleStep1Submit}
+        noValidate
+        className={regStep === 1 ? "space-y-3" : "hidden"}
+      >
         <div>
           <label htmlFor="register-name" className="auth-form-label text-xs font-bold">
             Full Name <span className="text-rose-500">*</span>
@@ -219,6 +265,7 @@ export function RegisterForm() {
             onChange={(e) => {
               setName(e.target.value);
               if (step1Error) setStep1Error(null);
+              if (state.error) setDismissedServerError(state.error);
             }}
             className="auth-form-control"
             placeholder="John Doe"
@@ -244,8 +291,17 @@ export function RegisterForm() {
             type="email"
             value={email}
             onChange={(e) => {
-              setEmail(e.target.value);
+              const nextEmail = e.target.value;
+              setEmail(nextEmail);
+              const trimmedNext = nextEmail.trim().toLowerCase();
+              if (!trimmedNext || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedNext)) {
+                setEmailExists(false);
+                setEmailChecking(false);
+              } else {
+                setEmailChecking(true);
+              }
               if (step1Error) setStep1Error(null);
+              if (state.error) setDismissedServerError(state.error);
             }}
             className={`auth-form-control ${
               emailExists ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""
@@ -276,6 +332,7 @@ export function RegisterForm() {
             onChange={(e) => {
               setPhone(e.target.value);
               if (step1Error) setStep1Error(null);
+              if (state.error) setDismissedServerError(state.error);
             }}
             className="auth-form-control"
             placeholder="09123456789"
@@ -295,6 +352,7 @@ export function RegisterForm() {
             onChange={(e) => {
               setPassword(e.target.value);
               if (step1Error) setStep1Error(null);
+              if (state.error) setDismissedServerError(state.error);
             }}
             autoComplete="new-password"
           />
@@ -365,6 +423,7 @@ export function RegisterForm() {
             onChange={(e) => {
               setConfirmPassword(e.target.value);
               if (step1Error) setStep1Error(null);
+              if (state.error) setDismissedServerError(state.error);
             }}
             autoComplete="new-password"
           />
@@ -388,7 +447,7 @@ export function RegisterForm() {
           </p>
         ) : null}
 
-        {state.error && regStep === 1 ? (
+        {showStep1ServerError ? (
           <p
             role="alert"
             className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs sm:text-sm text-red-600 dark:text-red-300"
@@ -398,21 +457,39 @@ export function RegisterForm() {
         ) : null}
 
         <button
-          type="button"
-          onClick={handleNextStep}
-          className="btn-register w-full h-auto py-3 font-black inline-flex items-center justify-center gap-2 rounded-xl bg-[#ffcc00] text-black hover:bg-[#ffd633] transition cursor-pointer"
+          type="submit"
+          disabled={step1Checking}
+          className="btn-register w-full h-auto py-3 font-black inline-flex items-center justify-center gap-2 rounded-xl bg-[#ffcc00] text-black hover:bg-[#ffd633] transition cursor-pointer disabled:opacity-60"
         >
-          <span>Next</span>
-          <ArrowRight className="size-4" />
+          {step1Checking ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              <span>Checking...</span>
+            </>
+          ) : (
+            <>
+              <span>Next</span>
+              <ArrowRight className="size-4" />
+            </>
+          )}
         </button>
 
         <div className="divider text-xs text-muted-foreground my-2.5">OR</div>
 
         <GoogleButton label="Sign up with Google" showDisclaimer={false} />
-      </div>
+      </form>
 
-      {/* STEP 2: Account Verification (Screen 3) */}
-      <div className={regStep === 2 ? "space-y-3.5" : "hidden"}>
+      {/* STEP 2: Account Verification (Screen 3 — Server Action runs strictly here) */}
+      <form
+        action={formAction}
+        onSubmit={handleStep2Submit}
+        className={regStep === 2 ? "space-y-3.5" : "hidden"}
+      >
+        <input type="hidden" name="name" value={name} />
+        <input type="hidden" name="email" value={email} />
+        <input type="hidden" name="phone" value={phone} />
+        <input type="hidden" name="password" value={password} />
+        <input type="hidden" name="confirm_password" value={confirmPassword} />
         <div className="flex items-start justify-between gap-2 rounded-2xl border border-border/80 bg-muted/20 p-3.5">
           <div className="flex items-start gap-2.5">
             <FileText className="size-4 text-[#b38a00] dark:text-[#ffcc00] shrink-0 mt-0.5" />
@@ -530,7 +607,7 @@ export function RegisterForm() {
         >
           Submit for Verification
         </LoadingButton>
-      </div>
-    </form>
+      </form>
+    </div>
   );
 }

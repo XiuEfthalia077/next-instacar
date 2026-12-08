@@ -58,7 +58,7 @@ export default async function PublicAvailabilityPage({
       .gte("end_date", todayStr),
     client
       .from("car_schedules")
-      .select("car_id, start_date, end_date, reason")
+      .select("car_id, start_date, end_date, start_time, end_time, reason")
       .gte("end_date", todayStr),
   ]);
 
@@ -75,10 +75,12 @@ export default async function PublicAvailabilityPage({
     car_id: number;
     start_date: string;
     end_date: string;
+    start_time?: string | null;
+    end_time?: string | null;
     reason: string;
   }>;
 
-  // 2. Build blocked date & time ranges per car
+  // Build blocked date & time ranges per car
   const blockedRangesByCar: Record<number, BlockedTimeRange[]> = {};
 
   for (const b of activeBookings) {
@@ -104,6 +106,8 @@ export default async function PublicAvailabilityPage({
       start: s.start_date,
       end: s.end_date,
       reason: s.reason || "Maintenance",
+      pickupTime: s.start_time,
+      returnTime: s.end_time,
     });
   }
 

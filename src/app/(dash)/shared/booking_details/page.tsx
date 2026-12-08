@@ -196,7 +196,7 @@ export default async function SharedBookingDetailsPage({
           })
         : 0;
 
-  const statusLabel = booking.status === "Confirmed" ? "Released" : booking.status;
+  const statusLabel = booking.status;
   const isUser = false;
   const canWrite = session.role === "admin" || session.role === "staff";
   const canStatus = session.role === "admin" || session.role === "staff";

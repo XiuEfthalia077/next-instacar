@@ -342,18 +342,40 @@ export async function signUpAction(
   // provisions it when Supabase Auth creates the account; this call makes the
   // step explicit and idempotent (it never links an account that already
   // owns a password).
-  const { error: profileError } = await supabase.rpc("ensure_user_profile", {
+  let { error: profileError } = await supabase.rpc("ensure_user_profile", {
     p_auth_id: authUserId,
     p_name: name,
     p_email: email,
     p_phone: phone,
+    p_terms_version: "v1.0",
   });
 
   if (profileError) {
-    return { error: "Registration error occurred." };
+    // Fallback for environments that only have the legacy 4-arg signature
+    const retry4Arg = await supabase.rpc("ensure_user_profile", {
+      p_auth_id: authUserId,
+      p_name: name,
+      p_email: email,
+      p_phone: phone,
+    });
+    profileError = retry4Arg.error;
+  }
+
+  if (profileError) {
+    const db = getAdminClient() ?? supabase;
+    const { data: existingProfile } = await db
+      .from("users")
+      .select("id")
+      .eq("auth_id", authUserId)
+      .maybeSingle();
+
+    if (!existingProfile) {
+      return { error: "Registration error occurred." };
+    }
   }
 
   // Upload verification documents & seed immutable v1 revision history
+  let createdProfileId: number | null = null;
   try {
     const db = getAdminClient() ?? supabase;
     const { data: userRow } = await db
@@ -364,6 +386,7 @@ export async function signUpAction(
 
     const profileId = (userRow as { id: number } | null)?.id;
     if (profileId) {
+      createdProfileId = profileId;
       const folder = `user_${profileId}`;
       const docUploads: Array<{
         docType: "primary_id" | "secondary_id" | "proof_of_billing";
@@ -376,6 +399,7 @@ export async function signUpAction(
       ];
 
       const userDocUpdates: Record<string, unknown> = {
+        role: "user",
         account_status: "PENDING_VERIFICATION",
         id_verified: false,
       };
@@ -410,7 +434,13 @@ export async function signUpAction(
         });
       }
 
-      await db.from("users").update(userDocUpdates).eq("id", profileId);
+      const { error: userUpdateError } = await db
+        .from("users")
+        .update(userDocUpdates)
+        .eq("id", profileId);
+      if (userUpdateError) {
+        console.error("[signUpAction] Failed to update user verification status:", userUpdateError);
+      }
       if (revisionRows.length > 0) {
         await db.from("user_document_revisions").insert(revisionRows);
       }
@@ -418,6 +448,37 @@ export async function signUpAction(
   } catch (docErr) {
     console.error("[signUpAction] Verification document upload error:", docErr);
     return { error: "Failed to upload verification documents. Please try again." };
+  }
+
+  // Record urgent admin/staff verification notification (graceful if notifications migration is not yet applied)
+  try {
+    const db = getAdminClient() ?? supabase;
+    const { error: notifError } = await db.from("notifications").insert({
+      type: "account_verification",
+      priority: "urgent",
+      title: "New Customer Verification",
+      message: `${name} (${email}) registered and uploaded verification documents.`,
+      target_url: "/admin/users",
+      user_id: createdProfileId,
+      customer_name: name,
+      customer_email: email,
+      target_roles: ["admin", "staff"],
+      is_read: false,
+      metadata: {
+        type: "account_verification",
+        priority: "urgent",
+        customer_name: name,
+        customer_email: email,
+        user_id: createdProfileId,
+        target: "/admin/users",
+        account_status: "PENDING_VERIFICATION",
+      },
+    });
+    if (notifError) {
+      console.warn("[signUpAction] Notifications table insert skipped:", notifError.message);
+    }
+  } catch (notifErr) {
+    console.warn("[signUpAction] Failed to record admin notification:", notifErr);
   }
 
   // Feature A: Queue background welcome email via Upstash QStash

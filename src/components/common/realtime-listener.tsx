@@ -28,7 +28,50 @@ export function RealtimeListener() {
       }, 350);
     };
 
-    // 1. Supabase Realtime Channel
+    const handleUsersChange = (payload: {
+      eventType: string;
+      new: Record<string, unknown>;
+      old: Record<string, unknown>;
+    }) => {
+      const nextRow = payload.new;
+      const prevRow = payload.old;
+
+      if (nextRow && nextRow.role === "user") {
+        const nextVerified = Boolean(nextRow.id_verified);
+        const prevVerified = Boolean(prevRow?.id_verified);
+        const nextStatus = nextRow.account_status;
+        const prevStatus = prevRow?.account_status;
+
+        if (payload.eventType === "INSERT" && !nextVerified) {
+          window.dispatchEvent(
+            new CustomEvent("instacar:urgent-notification", {
+              detail: { source: "users", row: nextRow },
+            }),
+          );
+        } else if (payload.eventType === "UPDATE") {
+          if (nextVerified) {
+            window.dispatchEvent(
+              new CustomEvent("instacar:urgent-notification-resolved", {
+                detail: { userId: Number(nextRow.id) },
+              }),
+            );
+          } else if (
+            prevVerified ||
+            (nextStatus === "PENDING_VERIFICATION" && prevStatus !== "PENDING_VERIFICATION")
+          ) {
+            window.dispatchEvent(
+              new CustomEvent("instacar:urgent-notification", {
+                detail: { source: "users", row: nextRow },
+              }),
+            );
+          }
+        }
+      }
+
+      triggerRefresh();
+    };
+
+    // 1. Supabase Realtime Channels
     const channel = supabase
       .channel("instacar-global-tables-realtime")
       .on(
@@ -44,7 +87,7 @@ export function RealtimeListener() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "users" },
-        triggerRefresh,
+        handleUsersChange,
       )
       .on(
         "postgres_changes",
@@ -60,6 +103,25 @@ export function RealtimeListener() {
         "postgres_changes",
         { event: "*", schema: "public", table: "booking_documents" },
         triggerRefresh,
+      )
+      .subscribe();
+
+    // Separate channel so an unmigrated `notifications` table never blocks core table bindings
+    const notificationsChannel = supabase
+      .channel("instacar-notifications-realtime")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "notifications" },
+        (payload) => {
+          if (payload.new) {
+            window.dispatchEvent(
+              new CustomEvent("instacar:urgent-notification", {
+                detail: { source: "notifications", row: payload.new },
+              }),
+            );
+          }
+          triggerRefresh();
+        },
       )
       .subscribe();
 
@@ -93,6 +155,7 @@ export function RealtimeListener() {
         clearTimeout(debounceTimerRef.current);
       }
       supabase.removeChannel(channel);
+      supabase.removeChannel(notificationsChannel);
       window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("pageshow", handlePageShow);
     };

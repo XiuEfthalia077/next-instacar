@@ -49,7 +49,7 @@ export default async function HomePage() {
       .gte("end_date", todayStr),
     client
       .from("car_schedules")
-      .select("car_id, start_date, end_date, reason")
+      .select("car_id, start_date, end_date, start_time, end_time, reason")
       .gte("end_date", todayStr),
     getSession().catch(() => null),
   ]);
@@ -69,6 +69,8 @@ export default async function HomePage() {
     car_id: number;
     start_date: string;
     end_date: string;
+    start_time?: string | null;
+    end_time?: string | null;
     reason: string;
   }>;
 
@@ -98,6 +100,8 @@ export default async function HomePage() {
       start: s.start_date,
       end: s.end_date,
       reason: s.reason || "Maintenance",
+      pickupTime: s.start_time,
+      returnTime: s.end_time,
     });
   }
 

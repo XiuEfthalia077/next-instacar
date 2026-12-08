@@ -14,7 +14,6 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  Users,
 } from "lucide-react";
 
 import {
@@ -113,7 +112,7 @@ export function ExploreHeroBanner({
             </h1>
 
             <p className="max-w-xl text-xs sm:text-sm md:text-base text-muted-foreground leading-relaxed">
-              Transparent 10H, 12H &amp; 24H rates across Iloilo &amp; Panay — thoroughly pre-inspected for self-drive or with-driver delivery.
+              Transparent 10H, 12H &amp; 24H rates across Iloilo &amp; Panay — thoroughly pre-inspected for every trip.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -161,7 +160,7 @@ export function ExploreHeroBanner({
         </div>
       </div>
 
-      {/* 3-Badge Trust Strip (Visible on Mobile & Desktop) */}
+      {/* Trust Badge Strip (Visible on Mobile & Desktop) */}
       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ffcc00]/50 bg-[#ffcc00]/15 px-3.5 py-1.5 text-[11px] sm:text-xs font-black text-amber-800 dark:text-[#ffcc00] shadow-xs">
           <Sparkles className="size-3.5 shrink-0" />
@@ -175,11 +174,6 @@ export function ExploreHeroBanner({
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs">
           <ShieldCheck className="size-3.5 shrink-0 text-amber-800 dark:text-[#ffcc00]" />
           <span>LTFRB/LTO Compliant</span>
-        </span>
-
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs">
-          <Users className="size-3.5 shrink-0 text-amber-800 dark:text-[#ffcc00]" />
-          <span>Self-Drive &amp; With Driver</span>
         </span>
       </div>
     </div>
