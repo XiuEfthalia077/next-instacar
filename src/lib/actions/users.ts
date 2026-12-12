@@ -20,7 +20,7 @@ import { getSupabase, requireRole } from "@/lib/auth";
 import { flashRedirect } from "@/lib/flash";
 import { queueEmail, resolveAppUrl } from "@/lib/queue";
 import { getAdminClient } from "@/lib/supabase-admin";
-import type { UserRole } from "@/lib/types";
+import type { AccountVerificationStatus, UserRole } from "@/lib/types";
 
 const ROLES: UserRole[] = ["user", "staff", "operator", "admin"];
 
@@ -375,15 +375,21 @@ export async function toggleBranchAction(formData: FormData) {
 /* Customer ID Verification (Admin & Staff)                           */
 /* ------------------------------------------------------------------ */
 
-export async function toggleUserVerificationAction(formData: FormData) {
-  const session = await requireRole("admin", "staff");
-  const userId = int(formData, "user_id");
-  const returnTo = str(formData, "return_to") || "/admin/users?role=user";
-  const verified = str(formData, "verified") === "true";
-  const remarks = str(formData, "remarks") || null;
+type VerificationResult =
+  | { ok: true; accountStatus: AccountVerificationStatus; message: string }
+  | { ok: false; error: string };
+
+async function applyCustomerVerification(options: {
+  actorUserId: number;
+  userId: number;
+  verified: boolean;
+  remarks: string | null;
+  requireApprovedRevisions: boolean;
+}): Promise<VerificationResult> {
+  const { actorUserId, userId, verified, remarks, requireApprovedRevisions } = options;
 
   if (!userId) {
-    flashRedirect(returnTo, "error", "User ID is required.");
+    return { ok: false, error: "User ID is required." };
   }
 
   const supabase = await getSupabase();
@@ -411,10 +417,10 @@ export async function toggleUserVerificationAction(formData: FormData) {
   } | null;
 
   if (!typedTarget) {
-    flashRedirect(returnTo, "error", "Customer account not found.");
+    return { ok: false, error: "Customer account not found." };
   }
 
-  // Enforce PDF requirement: all 3 required documents must be uploaded & APPROVED before approving the account
+  // Enforce PDF requirement: all 3 required documents must be uploaded before approving the account
   if (verified) {
     const missingDocs: string[] = [];
     if (!typedTarget.primary_id_url) missingDocs.push("Valid ID 1");
@@ -422,54 +428,69 @@ export async function toggleUserVerificationAction(formData: FormData) {
     if (!typedTarget.proof_of_billing_url) missingDocs.push("Proof of Billing");
 
     if (missingDocs.length > 0) {
-      flashRedirect(
-        returnTo,
-        "error",
-        `Cannot approve account yet. Missing required document(s): ${missingDocs.join(", ")}.`,
-      );
+      return {
+        ok: false,
+        error: `Cannot approve account yet. Missing required document(s): ${missingDocs.join(", ")}.`,
+      };
     }
 
-    const revList = (currentRevs ?? []) as Array<{ doc_type: string; status: string }>;
-    const requiredDocTypes = ["primary_id", "secondary_id", "proof_of_billing"] as const;
-    const revByType = new Map(revList.map((r) => [r.doc_type, r.status]));
-    const unapproved = requiredDocTypes.filter((dt) => revByType.get(dt) !== "APPROVED");
+    if (requireApprovedRevisions) {
+      const revList = (currentRevs ?? []) as Array<{ doc_type: string; status: string }>;
+      const requiredDocTypes = ["primary_id", "secondary_id", "proof_of_billing"] as const;
+      const revByType = new Map(revList.map((r) => [r.doc_type, r.status]));
+      const unapproved = requiredDocTypes.filter((dt) => revByType.get(dt) !== "APPROVED");
 
-    if (revList.length > 0 && unapproved.length > 0) {
-      flashRedirect(
-        returnTo,
-        "error",
-        "All 3 required documents (Valid ID 1, Valid ID 2, Proof of Billing) must be individually marked APPROVED before approving this account.",
-      );
+      if (revList.length > 0 && unapproved.length > 0) {
+        return {
+          ok: false,
+          error:
+            "All 3 required documents (Valid ID 1, Valid ID 2, Proof of Billing) must be individually marked APPROVED before approving this account.",
+        };
+      }
     }
   }
+
+  const nowIso = new Date().toISOString();
+  const nextStatus: AccountVerificationStatus = verified ? "APPROVED" : "REJECTED";
 
   const { error } = await db
     .from("users")
     .update({
       id_verified: verified,
-      account_status: verified ? "APPROVED" : "REJECTED",
+      account_status: nextStatus,
       account_verification_remarks: verified ? null : remarks,
-      verified_at: verified ? new Date().toISOString() : null,
-      verified_by: session.userId,
+      verified_at: verified ? nowIso : null,
+      verified_by: actorUserId,
     })
     .eq("id", userId);
 
   if (error) {
-    flashRedirect(returnTo, "error", `Failed to update verification: ${error.message}`);
+    return { ok: false, error: `Failed to update verification: ${error.message}` };
   }
 
-  // Sync current document revisions when approving account (handles legacy accounts without revision rows)
+  // Sync current document revisions when approving account (handles legacy & one-click approvals)
   if (verified) {
     await db
       .from("user_document_revisions")
       .update({
         status: "APPROVED",
         admin_remarks: null,
-        reviewed_by: session.userId,
-        reviewed_at: new Date().toISOString(),
+        reviewed_by: actorUserId,
+        reviewed_at: nowIso,
       })
       .eq("user_id", userId)
       .eq("is_current", true);
+  }
+
+  // Mark any pending account_verification table notifications as read
+  try {
+    await db
+      .from("notifications")
+      .update({ is_read: true, read_at: nowIso })
+      .eq("user_id", userId)
+      .eq("type", "account_verification");
+  } catch {
+    /* notifications table optional */
   }
 
   // Section 13: Send automated Account Approved / Rejected email via queueEmail
@@ -487,25 +508,80 @@ export async function toggleUserVerificationAction(formData: FormData) {
         },
       });
     } catch (mailErr) {
-      console.error("[toggleUserVerificationAction] email failed:", mailErr);
+      console.error("[applyCustomerVerification] email failed:", mailErr);
     }
   }
 
   revalidatePath("/admin/users");
+  revalidatePath("/admin/dashboard");
   revalidatePath("/admin/bookings_online");
   revalidatePath("/staff/customers");
   revalidatePath("/staff/bookings");
+  revalidatePath("/staff/dashboard");
   revalidatePath("/shared/booking_details");
   revalidatePath("/user/profile");
   revalidatePath("/user/dashboard");
 
-  flashRedirect(
-    returnTo,
-    "success",
-    verified
+  return {
+    ok: true,
+    accountStatus: nextStatus,
+    message: verified
       ? "Customer account VERIFIED / APPROVED! Approval email sent and customer can now book vehicles."
       : "Customer verification status updated and notification email sent.",
-  );
+  };
+}
+
+export async function toggleUserVerificationAction(formData: FormData) {
+  const session = await requireRole("admin", "staff");
+  const userId = int(formData, "user_id");
+  const returnTo = str(formData, "return_to") || "/admin/users?role=user";
+  const verified = str(formData, "verified") === "true";
+  const remarks = str(formData, "remarks") || null;
+
+  const result = await applyCustomerVerification({
+    actorUserId: session.userId,
+    userId,
+    verified,
+    remarks,
+    requireApprovedRevisions: true,
+  });
+
+  if (!result.ok) {
+    flashRedirect(returnTo, "error", result.error);
+  }
+
+  flashRedirect(returnTo, "success", result.message);
+}
+
+/**
+ * In-place customer verification action for the Notification Bell modal.
+ * Returns structured JSON instead of redirecting so Admin/Staff stay on their current page.
+ */
+export async function verifyCustomerDocumentsAction(input: {
+  userId: number;
+  decision: "APPROVED" | "REJECTED";
+  remarks?: string | null;
+}): Promise<VerificationResult> {
+  const session = await requireRole("admin", "staff");
+  const userId = Number(input.userId);
+  const decision = input.decision;
+  const remarks = input.remarks?.trim() || null;
+
+  if (!Number.isFinite(userId) || userId <= 0) {
+    return { ok: false, error: "Invalid customer ID." };
+  }
+
+  if (decision !== "APPROVED" && decision !== "REJECTED") {
+    return { ok: false, error: "Invalid verification decision." };
+  }
+
+  return applyCustomerVerification({
+    actorUserId: session.userId,
+    userId,
+    verified: decision === "APPROVED",
+    remarks,
+    requireApprovedRevisions: false,
+  });
 }
 
 /**

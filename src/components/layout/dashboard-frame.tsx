@@ -97,6 +97,7 @@ export function DashboardFrame({
   const readIds = useMemo(() => parseReadIds(readIdsRaw), [readIdsRaw]);
   const [liveNotifications, setLiveNotifications] = useState<DashboardNotification[]>([]);
   const [resolvedUserIds, setResolvedUserIds] = useState<number[]>([]);
+  const [resolvedIds, setResolvedIds] = useState<string[]>([]);
   const knownIdsRef = useRef<Set<string> | null>(null);
   if (knownIdsRef.current === null) {
     knownIdsRef.current = new Set(initialNotifications.map((n) => n.id));
@@ -187,6 +188,7 @@ export function DashboardFrame({
       if (notif.userId) {
         setResolvedUserIds((prev) => prev.filter((id) => id !== notif.userId));
       }
+      setResolvedIds((prev) => prev.filter((id) => id !== notif.id));
 
       const known = knownIdsRef.current;
       const isNew = known ? !known.has(notif.id) : true;
@@ -211,11 +213,20 @@ export function DashboardFrame({
     };
 
     const onResolved = (event: Event) => {
-      const userId = (event as CustomEvent<{ userId: number }>).detail?.userId;
-      if (!userId) return;
-      setResolvedUserIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
-      setLiveNotifications((prev) => prev.filter((n) => n.userId !== userId));
-      knownIdsRef.current?.delete(`verify-user-${userId}`);
+      const detail = (event as CustomEvent<{ userId?: number; id?: string }>).detail;
+      const userId = detail?.userId;
+      const notifId = detail?.id;
+      if (!userId && !notifId) return;
+      if (userId) {
+        setResolvedUserIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
+        setLiveNotifications((prev) => prev.filter((n) => n.userId !== userId));
+        knownIdsRef.current?.delete(`verify-user-${userId}`);
+      }
+      if (notifId) {
+        setResolvedIds((prev) => (prev.includes(notifId) ? prev : [...prev, notifId]));
+        setLiveNotifications((prev) => prev.filter((n) => n.id !== notifId));
+        knownIdsRef.current?.delete(notifId);
+      }
     };
 
     window.addEventListener("instacar:urgent-notification", onUrgentNotification);
@@ -230,10 +241,12 @@ export function DashboardFrame({
     if (!isStaffOrAdmin) return [];
     const readSet = new Set(readIds);
     const resolvedSet = new Set(resolvedUserIds);
+    const resolvedIdSet = new Set(resolvedIds);
     const merged = new Map<string, DashboardNotification>();
 
     for (const item of [...liveNotifications, ...initialNotifications]) {
       if (item.userId && resolvedSet.has(item.userId)) continue;
+      if (resolvedIdSet.has(item.id)) continue;
       if (!merged.has(item.id)) {
         merged.set(item.id, {
           ...item,
@@ -245,7 +258,7 @@ export function DashboardFrame({
     return Array.from(merged.values()).sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
-  }, [initialNotifications, isStaffOrAdmin, liveNotifications, readIds, resolvedUserIds]);
+  }, [initialNotifications, isStaffOrAdmin, liveNotifications, readIds, resolvedIds, resolvedUserIds]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,

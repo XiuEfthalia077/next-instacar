@@ -39,10 +39,11 @@ export async function DashboardShell({ children }: { children: React.ReactNode }
       .eq("role", "user")
       .eq("id_verified", false)
       .order("created_at", { ascending: false })
-      .limit(25);
+      .limit(50);
 
     const byId = new Map<string, DashboardNotification>();
     for (const row of (pendingUsers ?? []) as PendingVerificationRow[]) {
+      if (row.account_status === "REJECTED") continue;
       const notif = buildPendingUserNotification(row, session.role);
       byId.set(notif.id, notif);
     }
@@ -62,6 +63,9 @@ export async function DashboardShell({ children }: { children: React.ReactNode }
             row.target_roles.length > 0 &&
             !row.target_roles.includes(session.role)
           ) {
+            continue;
+          }
+          if (row.type === "account_verification" && row.is_read) {
             continue;
           }
           const mapped = buildTableNotification(row, session.role);

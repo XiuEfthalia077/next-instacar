@@ -288,7 +288,6 @@ export function DocumentManagementDashboard({
               {isUploadingThis ? (
                 <form
                   action={reuploadUserDocumentAction}
-                  encType="multipart/form-data"
                   className="space-y-3 rounded-xl border border-border/80 bg-muted/20 p-3.5"
                 >
                   <input type="hidden" name="doc_type" value={slot.type} />
@@ -312,10 +311,11 @@ export function DocumentManagementDashboard({
                     ) : null}
                     <LoadingButton
                       type="submit"
+                      loadingText="Submitting..."
                       className="gap-1.5 rounded-xl bg-[#ffcc00] px-4 py-2 text-xs font-extrabold text-black hover:bg-[#ffd633]"
                     >
                       <UploadCloud className="size-3.5" />
-                      {effectiveStatus === "MISSING" ? "Upload Document" : "Submit Replacement"}
+                      {effectiveStatus === "MISSING" ? "Submit" : "Submit Replacement"}
                     </LoadingButton>
                   </div>
                 </form>

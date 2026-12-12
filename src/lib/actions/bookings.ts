@@ -45,6 +45,7 @@ import { insertBranchId } from "@/lib/data/scope";
 import { getAdminClient } from "@/lib/supabase-admin";
 import { bookingMutex } from "@/lib/concurrency";
 import { OPEN_BOOKING_STATUSES } from "@/lib/data/legacy-status";
+import type { ActionState } from "@/lib/action-state";
 import type { AppSession } from "@/lib/types";
 
 /* ------------------------------------------------------------------ */
@@ -2030,6 +2031,155 @@ export async function payRemainingBalanceAction(formData: FormData) {
     "success",
     `Payment of ₱${amount.toFixed(2)} recorded successfully! Remaining balance: ₱${newBalance.toFixed(2)}.`,
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* 6c. Manual additional fees (staff / admin)                          */
+/* ------------------------------------------------------------------ */
+
+const ADDITIONAL_FEE_KEYS = [
+  "carwash_fee",
+  "delivery_fee",
+  "pickup_fee",
+  "fuel_charge",
+  "driver_fee",
+  "damage_fee",
+] as const;
+
+export async function updateBookingFeesAction(
+  _prevState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await getSession();
+  if (!session || (session.role !== "admin" && session.role !== "staff")) {
+    return { error: "Unauthorized: Only administrators and staff can update booking fees." };
+  }
+
+  const bookingId = int(formData, "booking_id");
+  if (!bookingId || bookingId <= 0) {
+    return { error: "Invalid booking ID." };
+  }
+
+  const parsedFees: Record<(typeof ADDITIONAL_FEE_KEYS)[number], number> = {
+    carwash_fee: 0,
+    delivery_fee: 0,
+    pickup_fee: 0,
+    fuel_charge: 0,
+    driver_fee: 0,
+    damage_fee: 0,
+  };
+
+  for (const key of ADDITIONAL_FEE_KEYS) {
+    const raw = str(formData, key).replace(/,/g, "");
+    if (!raw) {
+      parsedFees[key] = 0;
+      continue;
+    }
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num < 0) {
+      return { error: "All fee amounts must be valid non-negative numbers." };
+    }
+    if (num > 1_000_000) {
+      return { error: "Fee amount cannot exceed ₱1,000,000.00." };
+    }
+    parsedFees[key] = Math.round(num * 100) / 100;
+  }
+
+  const supabase = await getSupabase();
+  const db = getAdminClient() ?? supabase;
+
+  const { data: bookingData, error: fetchErr } = await db
+    .from("bookings")
+    .select("*")
+    .eq("id", bookingId)
+    .maybeSingle();
+
+  if (fetchErr || !bookingData) {
+    return {
+      error: fetchErr
+        ? `Failed to load booking: ${fetchErr.message}`
+        : "Booking not found.",
+    };
+  }
+
+  const booking = bookingData as {
+    id: number;
+    branch_id: number | null;
+    total_price: number | null;
+    carwash_fee?: number | null;
+    delivery_fee?: number | null;
+    pickup_fee?: number | null;
+    fuel_charge?: number | null;
+    driver_fee?: number | null;
+    damage_fee?: number | null;
+  };
+
+  if (
+    session.role === "staff" &&
+    (!session.branchId || booking.branch_id !== session.branchId)
+  ) {
+    return { error: "Unauthorized: Booking belongs to a different branch." };
+  }
+
+  const existingTotal = Number(booking.total_price ?? 0);
+  const existingAdditionalFees =
+    Number(booking.carwash_fee ?? 0) +
+    Number(booking.delivery_fee ?? 0) +
+    Number(booking.pickup_fee ?? 0) +
+    Number(booking.fuel_charge ?? 0) +
+    Number(booking.driver_fee ?? 0) +
+    Number(booking.damage_fee ?? 0);
+
+  const newAdditionalFees =
+    parsedFees.carwash_fee +
+    parsedFees.delivery_fee +
+    parsedFees.pickup_fee +
+    parsedFees.fuel_charge +
+    parsedFees.driver_fee +
+    parsedFees.damage_fee;
+
+  const baseWithoutFees = existingTotal - existingAdditionalFees;
+  const newTotalPrice =
+    Math.round(Math.max(0, baseWithoutFees + newAdditionalFees) * 100) / 100;
+
+  const { error: updateErr } = await db
+    .from("bookings")
+    .update({
+      carwash_fee: parsedFees.carwash_fee,
+      delivery_fee: parsedFees.delivery_fee,
+      pickup_fee: parsedFees.pickup_fee,
+      fuel_charge: parsedFees.fuel_charge,
+      driver_fee: parsedFees.driver_fee,
+      damage_fee: parsedFees.damage_fee,
+      total_price: newTotalPrice,
+      last_action_by: session.userId,
+      last_action_at: new Date().toISOString(),
+      last_action_type: "Fees Updated",
+    })
+    .eq("id", bookingId);
+
+  if (updateErr) {
+    const missingCol =
+      updateErr.code === "PGRST204" ||
+      updateErr.code === "42703" ||
+      /could not find .* column|column .* does not exist/i.test(
+        updateErr.message ?? "",
+      );
+
+    if (missingCol) {
+      return {
+        error:
+          "Additional fee columns are not yet in the database. Please ask an admin to apply migration 20260101002900_booking_additional_fees.sql.",
+      };
+    }
+
+    return { error: `Failed to save additional fees: ${updateErr.message}` };
+  }
+
+  refreshBookingViews(bookingId);
+  revalidatePath("/admin/financials");
+
+  return { success: "Additional fees saved and payment breakdown updated." };
 }
 
 /* ------------------------------------------------------------------ */

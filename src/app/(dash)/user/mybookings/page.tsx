@@ -187,6 +187,31 @@ export default async function UserMyBookingsPage({
           [activeTrip.cars?.brand, activeTrip.cars?.model].filter(Boolean).join(" ") ||
           "Vehicle";
 
+        const tripWithFees = activeTrip as typeof activeTrip & {
+          carwash_fee?: number | null;
+          fuel_charge?: number | null;
+          driver_fee?: number | null;
+          damage_fee?: number | null;
+        };
+        const activeFeeItems = [
+          { label: "Carwash Fee", amount: Number(tripWithFees.carwash_fee ?? 0) },
+          { label: "Delivery Fee", amount: Number(tripWithFees.delivery_fee ?? 0) },
+          { label: "Pick Up Fee", amount: Number(tripWithFees.pickup_fee ?? 0) },
+          { label: "Fuel Charge", amount: Number(tripWithFees.fuel_charge ?? 0) },
+          { label: "Driver Fee", amount: Number(tripWithFees.driver_fee ?? 0) },
+          { label: "Damage Fee", amount: Number(tripWithFees.damage_fee ?? 0) },
+        ].filter((item) => item.amount > 0);
+        const activeFeesTotal = activeFeeItems.reduce((sum, item) => sum + item.amount, 0);
+        const activeRemaining = Number(activeTrip.total_price ?? 0);
+        const activeDownPayment = Number(activeTrip.down_payment ?? 0);
+        const activeBaseRental = Math.max(
+          0,
+          activeRemaining -
+            activeFeesTotal -
+            Number(activeTrip.extension_price ?? 0) +
+            Number(activeTrip.discount_price ?? 0),
+        );
+
         return (
           <div className="mb-5 rounded-2xl border border-[#ffcc00]/40 bg-card p-4 shadow-sm sm:p-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border/80 pb-3">
@@ -221,6 +246,35 @@ export default async function UserMyBookingsPage({
             {/* Stepper */}
             <div className="pt-3">
               <TripLifecycleTracker status={activeTrip.status} />
+            </div>
+
+            {/* Payment & Additional Fees Summary */}
+            <div className="mt-4 rounded-xl border border-border/80 bg-muted/30 p-3 text-xs space-y-1.5">
+              {activeFeeItems.length > 0 ? (
+                <>
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>Base Rental</span>
+                    <Money value={activeBaseRental} className="font-semibold text-foreground" />
+                  </div>
+                  {activeFeeItems.map((fee) => (
+                    <div key={fee.label} className="flex items-center justify-between text-amber-800 dark:text-[#ffd700]">
+                      <span>{fee.label}</span>
+                      <span className="font-semibold">+ <Money value={fee.amount} /></span>
+                    </div>
+                  ))}
+                  <div className="border-t border-dashed border-border my-1" />
+                </>
+              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-foreground">
+                <span>{activeDownPayment > 0 ? "Remaining Balance" : "Total Rental"}</span>
+                <Money value={activeRemaining} className="text-sm font-black text-[#b38a00] dark:text-[#ffd700]" />
+              </div>
+              {activeDownPayment > 0 ? (
+                <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <span>Paid / Down Payment</span>
+                  <Money value={activeDownPayment} />
+                </div>
+              ) : null}
             </div>
           </div>
         );

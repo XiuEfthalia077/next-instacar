@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Eye, FileText, Image as ImageIcon, Trash2, UploadCloud } from "lucide-react";
+import { Check, Eye, FileText, Image as ImageIcon, Trash2, UploadCloud } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FileViewModal } from "@/components/common/file-view-modal";
 
@@ -358,8 +358,12 @@ export function FileUploadDropzone({
                   <p className="text-xs font-bold text-foreground truncate max-w-[170px] sm:max-w-[220px]">
                     {fileName || "Attached file"}
                   </p>
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-                    ✓ Uploaded
+                  <span
+                    aria-label="File selected"
+                    title="File selected — click Submit below to upload"
+                    className="inline-flex items-center justify-center rounded-full bg-emerald-500/15 p-1 text-emerald-700 dark:text-emerald-300 shrink-0"
+                  >
+                    <Check className="size-3.5" aria-hidden="true" />
                   </span>
                 </div>
                 <p className="text-[11px] text-muted-foreground">

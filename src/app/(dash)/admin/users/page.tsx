@@ -29,9 +29,10 @@ import { TablePagination } from "@/components/common/data-table";
 import { getSupabase, requireRole } from "@/lib/auth";
 import { connection } from "next/server";
 import { listBranches } from "@/lib/data/cars";
-import { readPage, readPerPage } from "@/lib/data/scope";
-import { listUsers } from "@/lib/data/users";
+import { branchFilter, fetchRowsWithCount, readPage, readPerPage } from "@/lib/data/scope";
+import { listUsers, type UserWithBranch } from "@/lib/data/users";
 import { readFlash, searchParam } from "@/lib/flash";
+import { cleanSearchQuery } from "@/lib/security";
 import { BUCKETS, signedFileUrls } from "@/lib/storage";
 import { getAdminClient } from "@/lib/supabase-admin";
 import type { UserDocumentRevision } from "@/lib/types";
@@ -107,19 +108,60 @@ export default async function AdminUsersPage({
     : "user";
 
   const search = searchParam(params, "search")?.trim() || undefined;
+  const verification =
+    role === "user" && searchParam(params, "verification") === "unverified"
+      ? "unverified"
+      : "all";
   const page = readPage(params.page);
   const perPage = readPerPage(params.perPage);
 
-  const [{ rows, count }, branches] = await Promise.all([
-    listUsers(session, { role, search, page, perPage }),
+  const supabase = await getSupabase();
+  const branch = branchFilter(session);
+
+  const buildUnverifiedQuery = (headOnly = false) => {
+    let query = supabase
+      .from("users")
+      .select(
+        headOnly ? "id" : "*, branches!users_branch_id_fkey ( id, name )",
+        headOnly ? { count: "exact", head: true } : { count: "exact" },
+      )
+      .eq("role", "user")
+      .not("id_verified", "is", true)
+      .or("account_status.is.null,account_status.neq.APPROVED");
+
+    if (branch !== null) {
+      query = query.eq("branch_id", branch);
+    }
+
+    if (!headOnly && search) {
+      const clean = cleanSearchQuery(search);
+      if (clean) {
+        const term = `%${clean}%`;
+        query = query.or(`name.ilike.${term},email.ilike.${term},phone.ilike.${term}`);
+      }
+    }
+
+    return headOnly
+      ? query
+      : query
+          .order("id", { ascending: false })
+          .range((page - 1) * perPage, page * perPage - 1);
+  };
+
+  const [{ rows, count }, branches, unverifiedCount] = await Promise.all([
+    verification === "unverified"
+      ? fetchRowsWithCount<UserWithBranch>(buildUnverifiedQuery(false))
+      : listUsers(session, { role, search, page, perPage }),
     listBranches(true),
+    role === "user"
+      ? buildUnverifiedQuery(true).then((res) => res.count ?? 0)
+      : Promise.resolve(0),
   ]);
 
   const revisionsByUser = new Map<number, UserDocumentRevision[]>();
   const signedUrls: Record<string, string> = {};
 
   if (role === "user" && rows.length > 0) {
-    const supabase = await getSupabase();
     const db = getAdminClient() ?? supabase;
     const customerIds = rows.map((u) => u.id);
 
@@ -156,14 +198,23 @@ export default async function AdminUsersPage({
   const roleLabel = capitalize(role);
   const rolePlural = `${role}s`;
 
-  const buildHref = (nextPage: number) => {
+  const buildHref = (
+    nextPage: number,
+    nextVerification: "all" | "unverified" = verification,
+    nextSearch: string | undefined = search,
+  ) => {
     const query = new URLSearchParams();
     query.set("role", role);
-    if (search) query.set("search", search);
+    if (role === "user" && nextVerification === "unverified") {
+      query.set("verification", "unverified");
+    }
+    if (nextSearch) query.set("search", nextSearch);
     if (perPage !== 25) query.set("perPage", String(perPage));
     if (nextPage > 1) query.set("page", String(nextPage));
     return `/admin/users?${query.toString()}`;
   };
+
+  const currentReturnTo = buildHref(page);
 
   const branchOptions = branches.map((branch) => ({
     id: branch.id,
@@ -174,7 +225,11 @@ export default async function AdminUsersPage({
     <>
       <PageHeader
         title={`${roleLabel} Management`}
-        description={`Total: ${count} registered account${count === 1 ? "" : "s"}.`}
+        description={
+          verification === "unverified"
+            ? `Showing ${count} unverified customer account${count === 1 ? "" : "s"}.`
+            : `Total: ${count} registered account${count === 1 ? "" : "s"}.`
+        }
         actions={
           <AddUserDialog role={role} branches={branchOptions} />
         }
@@ -191,12 +246,36 @@ export default async function AdminUsersPage({
         }))}
       />
 
+      {role === "user" ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <PillTabs
+            ariaLabel="Customer verification filter"
+            tabs={[
+              {
+                label: "All Customers",
+                href: buildHref(1, "all"),
+                active: verification === "all",
+              },
+              {
+                label: "Unverified Documents",
+                href: buildHref(1, "unverified"),
+                active: verification === "unverified",
+                count: unverifiedCount,
+              },
+            ]}
+          />
+        </div>
+      ) : null}
+
       {/* Toolbar: search + count */}
       <form
         method="get"
         className="mb-4 flex flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between md:p-4"
       >
         <input type="hidden" name="role" value={role} />
+        {verification === "unverified" ? (
+          <input type="hidden" name="verification" value="unverified" />
+        ) : null}
         {perPage !== 25 ? (
           <input type="hidden" name="perPage" value={perPage} />
         ) : null}
@@ -227,8 +306,16 @@ export default async function AdminUsersPage({
       {rows.length === 0 ? (
         <EmptyState
           icon={Users}
-          title={`No ${rolePlural} found.`}
-          description={`Click Add New ${roleLabel} to create one.`}
+          title={
+            verification === "unverified"
+              ? "No unverified customers found."
+              : `No ${rolePlural} found.`
+          }
+          description={
+            verification === "unverified"
+              ? "All customer accounts are verified or none matched your search."
+              : `Click Add New ${roleLabel} to create one.`
+          }
           headingLevel="h2"
           className="rounded-2xl border border-dashed border-border bg-card p-5"
         />
@@ -328,7 +415,7 @@ export default async function AdminUsersPage({
                         revisions: revisionsByUser.get(user.id) ?? [],
                         signedUrls,
                       }}
-                      returnTo={`/admin/users?role=${role}`}
+                      returnTo={currentReturnTo}
                     />
                   )}
                   <EditUserDialog
@@ -367,7 +454,7 @@ export default async function AdminUsersPage({
       {search ? (
         <div className="mt-3 text-center">
           <Link
-            href={`/admin/users?role=${role}`}
+            href={buildHref(1, verification, undefined)}
             className="text-xs font-semibold text-[#b38a00] hover:underline dark:text-[#ffcc00]"
           >
             Clear search

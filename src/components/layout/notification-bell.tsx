@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from "lucide-react";
 
+import { NotificationVerificationModal } from "@/components/admin/view-customer-documents-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatRelativeTimestamp, type DashboardNotification } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
@@ -40,22 +41,35 @@ export function NotificationBell({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [activeVerification, setActiveVerification] = useState<DashboardNotification | null>(
+    null,
+  );
 
   const urgentUnreadCount = notifications.filter(
     (n) => !n.read && n.priority === "urgent",
   ).length;
-  const viewAllHref = role === "staff" ? "/staff/customers" : "/admin/users?role=user";
+  const viewAllHref =
+    role === "staff" ? "/staff/customers" : "/admin/users?role=user&verification=unverified";
 
   const handleOpenNotification = (item: DashboardNotification) => {
     if (!item.read) {
       onMarkRead(item.id);
     }
     setOpen(false);
+    if (
+      item.type === "account_verification" &&
+      item.userId &&
+      (role === "admin" || role === "staff")
+    ) {
+      setActiveVerification(item);
+      return;
+    }
     router.push(item.href);
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -291,5 +305,15 @@ export function NotificationBell({
         </div>
       </PopoverContent>
     </Popover>
+
+    <NotificationVerificationModal
+      open={Boolean(activeVerification)}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) setActiveVerification(null);
+      }}
+      notification={activeVerification}
+      role={role}
+    />
+    </>
   );
 }

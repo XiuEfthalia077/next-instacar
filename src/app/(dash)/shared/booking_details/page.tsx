@@ -29,6 +29,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { SectionCard } from "@/components/common/section-card";
 import { StatusBadge } from "@/components/common/status-badge";
 import { BookingActions } from "@/components/shared/booking-actions";
+import { BookingFeesForm } from "@/components/shared/booking-fees-form";
 import { ConfirmSubmit } from "@/components/shared/confirm-submit";
 import { PayBalanceDialog } from "@/components/shared/pay-balance-dialog";
 import { PrintButton } from "@/components/shared/print-button";
@@ -175,15 +176,34 @@ export default async function SharedBookingDetailsPage({
   const daysCount = Math.floor(durationHours / 24);
   const extraHours = durationHours - daysCount * 24;
 
-  const basePrice = Number((booking as { base_price?: number | null }).base_price ?? booking.total_price ?? 0);
+  const bookingWithFees = booking as typeof booking & {
+    base_price?: number | null;
+    carwash_fee?: number | null;
+    fuel_charge?: number | null;
+    driver_fee?: number | null;
+    damage_fee?: number | null;
+  };
+  const carwashFee = Number(bookingWithFees.carwash_fee ?? 0);
   const deliveryFee = Number(booking.delivery_fee ?? 0);
   const pickupFee = Number(booking.pickup_fee ?? 0);
+  const fuelCharge = Number(bookingWithFees.fuel_charge ?? 0);
+  const driverFee = Number(bookingWithFees.driver_fee ?? 0);
+  const damageFee = Number(bookingWithFees.damage_fee ?? 0);
+  const additionalFeesTotal =
+    carwashFee + deliveryFee + pickupFee + fuelCharge + driverFee + damageFee;
   const discountAmount = Number(booking.discount_price ?? 0);
   const downPayment = Number(booking.down_payment ?? 0);
   const extensionFee = Number(booking.extension_price ?? 0);
   const extensionHours = Number(booking.extension_hours ?? 0);
-  const totalRental = basePrice + deliveryFee + pickupFee + extensionFee - discountAmount;
   const remainingBal = Number(booking.total_price ?? 0);
+  const basePrice = Number(
+    bookingWithFees.base_price ??
+      Math.max(0, remainingBal - additionalFeesTotal - extensionFee + discountAmount),
+  );
+  const totalRental = Math.max(
+    0,
+    basePrice + additionalFeesTotal + extensionFee - discountAmount,
+  );
 
   const operatorShare =
     Number(payment?.operator_share ?? 0) > 0
@@ -641,6 +661,12 @@ export default async function SharedBookingDetailsPage({
                   <span>Base Rental</span>
                   <Money value={basePrice} className="font-semibold" />
                 </div>
+                {carwashFee > 0 ? (
+                  <div className="flex items-center justify-between text-sm">
+                    <span>Carwash Fee</span>
+                    <span className="font-semibold">+ <Money value={carwashFee} /></span>
+                  </div>
+                ) : null}
                 {deliveryFee > 0 ? (
                   <div className="flex items-center justify-between text-sm">
                     <span>Delivery Fee</span>
@@ -649,8 +675,26 @@ export default async function SharedBookingDetailsPage({
                 ) : null}
                 {pickupFee > 0 ? (
                   <div className="flex items-center justify-between text-sm">
-                    <span>Pickup Fee</span>
+                    <span>Pick Up Fee</span>
                     <span className="font-semibold">+ <Money value={pickupFee} /></span>
+                  </div>
+                ) : null}
+                {fuelCharge > 0 ? (
+                  <div className="flex items-center justify-between text-sm">
+                    <span>Fuel Charge</span>
+                    <span className="font-semibold">+ <Money value={fuelCharge} /></span>
+                  </div>
+                ) : null}
+                {driverFee > 0 ? (
+                  <div className="flex items-center justify-between text-sm">
+                    <span>Driver Fee</span>
+                    <span className="font-semibold">+ <Money value={driverFee} /></span>
+                  </div>
+                ) : null}
+                {damageFee > 0 ? (
+                  <div className="flex items-center justify-between text-sm">
+                    <span>Damage Fee</span>
+                    <span className="font-semibold">+ <Money value={damageFee} /></span>
                   </div>
                 ) : null}
                 {extensionFee > 0 ? (
@@ -684,6 +728,22 @@ export default async function SharedBookingDetailsPage({
                   <Money value={remainingBal} />
                 </div>
               </div>
+
+              {canWrite ? (
+                <div className="border-t border-border p-4 md:p-5">
+                  <BookingFeesForm
+                    bookingId={booking.id}
+                    initialFees={{
+                      carwash_fee: carwashFee,
+                      delivery_fee: deliveryFee,
+                      pickup_fee: pickupFee,
+                      fuel_charge: fuelCharge,
+                      driver_fee: driverFee,
+                      damage_fee: damageFee,
+                    }}
+                  />
+                </div>
+              ) : null}
 
               {canStatus && remainingBal > 0 ? (
                 <div className="border-t border-border p-4">

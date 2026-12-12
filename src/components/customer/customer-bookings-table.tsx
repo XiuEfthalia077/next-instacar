@@ -24,6 +24,48 @@ type CustomerBookingsTableProps = {
   bookings: BookingRow[];
 };
 
+type BookingWithFees = BookingRow & {
+  carwash_fee?: number | null;
+  fuel_charge?: number | null;
+  driver_fee?: number | null;
+  damage_fee?: number | null;
+};
+
+function getBookingFeeBreakdown(booking: BookingRow) {
+  const b = booking as BookingWithFees;
+  const feeItems = [
+    { label: "Carwash Fee", amount: Number(b.carwash_fee ?? 0) },
+    { label: "Delivery Fee", amount: Number(b.delivery_fee ?? 0) },
+    { label: "Pick Up Fee", amount: Number(b.pickup_fee ?? 0) },
+    { label: "Fuel Charge", amount: Number(b.fuel_charge ?? 0) },
+    { label: "Driver Fee", amount: Number(b.driver_fee ?? 0) },
+    { label: "Damage Fee", amount: Number(b.damage_fee ?? 0) },
+  ].filter((item) => item.amount > 0);
+
+  const additionalFeesTotal = feeItems.reduce((sum, item) => sum + item.amount, 0);
+  const extensionFee = Number(b.extension_price ?? 0);
+  const discountAmount = Number(b.discount_price ?? 0);
+  const remainingBalance = Number(b.total_price ?? 0);
+  const downPayment = Number(b.down_payment ?? 0);
+  const baseRental = Math.max(
+    0,
+    remainingBalance - additionalFeesTotal - extensionFee + discountAmount,
+  );
+  const totalAmount = Math.max(
+    0,
+    baseRental + additionalFeesTotal + extensionFee - discountAmount,
+  );
+
+  return {
+    feeItems,
+    additionalFeesTotal,
+    baseRental,
+    totalAmount,
+    downPayment,
+    remainingBalance,
+  };
+}
+
 export function CustomerBookingsTable({
   bookings,
 }: CustomerBookingsTableProps) {
@@ -69,6 +111,7 @@ export function CustomerBookingsTable({
           const isDelivery =
             booking.fulfillment_type?.toLowerCase() === "delivery" ||
             Boolean(booking.delivery_address);
+          const breakdown = getBookingFeeBreakdown(booking);
 
           return (
             <div
@@ -122,13 +165,34 @@ export function CustomerBookingsTable({
                 ) : null}
               </div>
 
+              {breakdown.feeItems.length > 0 ? (
+                <div className="space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>Base Rental</span>
+                    <Money value={breakdown.baseRental} className="font-semibold text-foreground" />
+                  </div>
+                  {breakdown.feeItems.map((fee) => (
+                    <div key={fee.label} className="flex items-center justify-between text-amber-800 dark:text-[#ffd700]">
+                      <span>{fee.label}</span>
+                      <span className="font-semibold">+ <Money value={fee.amount} /></span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between border-t border-dashed border-border pt-1 font-bold text-foreground">
+                    <span>Updated Total</span>
+                    <Money value={breakdown.totalAmount} />
+                  </div>
+                </div>
+              ) : null}
+
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-700">
                 <div>
-                  <span className="text-xs text-muted-foreground font-bold mr-1.5">Total:</span>
-                  <Money value={booking.total_price} className="font-black text-base text-foreground" />
-                  {booking.down_payment ? (
+                  <span className="text-xs text-muted-foreground font-bold mr-1.5">
+                    {breakdown.downPayment > 0 ? "Balance:" : "Total:"}
+                  </span>
+                  <Money value={breakdown.remainingBalance} className="font-black text-base text-foreground" />
+                  {breakdown.downPayment > 0 ? (
                     <span className="text-[10px] text-emerald-500 font-bold ml-1.5">
-                      (Paid: <Money value={booking.down_payment} />)
+                      (Paid: <Money value={breakdown.downPayment} />)
                     </span>
                   ) : null}
                 </div>
@@ -183,6 +247,7 @@ export function CustomerBookingsTable({
               const isDelivery =
                 booking.fulfillment_type?.toLowerCase() === "delivery" ||
                 Boolean(booking.delivery_address);
+              const breakdown = getBookingFeeBreakdown(booking);
 
               return (
                 <tr
@@ -228,11 +293,23 @@ export function CustomerBookingsTable({
                   {/* 4. FINANCIAL DETAILS */}
                   <td className="px-3.5 py-3.5 align-middle">
                     <p className="font-bold text-foreground">
-                      <Money value={booking.total_price} />
+                      <Money value={breakdown.remainingBalance} />
                     </p>
-                    {booking.down_payment ? (
-                      <p className="text-[11px] text-muted-foreground">
-                        DP: <Money value={booking.down_payment} />
+                    {breakdown.feeItems.length > 0 ? (
+                      <div className="mt-1 space-y-0.5 text-[11px] text-amber-700 dark:text-[#ffd700]">
+                        <p className="text-muted-foreground">
+                          Base: <Money value={breakdown.baseRental} />
+                        </p>
+                        {breakdown.feeItems.map((fee) => (
+                          <p key={fee.label}>
+                            {fee.label}: +<Money value={fee.amount} />
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
+                    {breakdown.downPayment > 0 ? (
+                      <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                        DP: <Money value={breakdown.downPayment} />
                       </p>
                     ) : null}
                   </td>
