@@ -169,6 +169,29 @@ export default async function HomePage() {
     initialReviews = [];
   }
 
+  const popularCarIds = new Set(stats.popular_cars.map((car) => car.id));
+  const carouselCars = [
+    ...stats.popular_cars,
+    ...cars
+      .filter((car) => !popularCarIds.has(car.id))
+      .map((car) => ({
+        id: car.id,
+        brand: car.brand,
+        model: car.model,
+        type: car.type,
+        fuel_type: car.fuel_type,
+        transmission: car.transmission,
+        capacity: car.capacity,
+        image_path: car.image_path,
+        price_24_hours: car.price_24_hours,
+        price_12_hours: car.price_12_hours,
+        price_10_hours: car.price_10_hours,
+        plate_number: car.plate_number,
+        status: car.status,
+        total_bookings: 0,
+      })),
+  ];
+
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background font-sans text-foreground transition-colors selection:bg-[#ffcc00] selection:text-black">
       <SiteNavbar session={session} />
@@ -187,7 +210,7 @@ export default async function HomePage() {
         </Suspense>
 
         {/* 3. Featured Cars Carousel (Moved DOWN after schedule) */}
-        <FeaturedCarsCarousel cars={stats.popular_cars} reviews={initialReviews} />
+        <FeaturedCarsCarousel cars={carouselCars} reviews={initialReviews} />
 
         {/* Features Showcase */}
         <Features />

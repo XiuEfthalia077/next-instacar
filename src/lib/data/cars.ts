@@ -28,7 +28,6 @@ const CAR_SELECT = `
   price_24_hours, status, transmission, capacity, created_at, operator_24_hours,
   ext_price_1_6, color, price_10_hours, operator_10_hours, price_12_hours,
   operator_12_hours, ext_price_7_10, ext_price_11_12, ext_price_13_24,
-  monthly_amortization,
   users!cars_user_id_fkey ( id, name, email, role ),
   branches!cars_branch_id_fkey ( id, name )
 `;
@@ -58,7 +57,7 @@ export async function listCars(
     .select(CAR_SELECT, { count: "exact" })
     .order("id", { ascending: false });
 
-  const branch = branchFilter(session);
+  const branch = session.role === "user" ? null : branchFilter(session);
   if (branch !== null) {
     query = query.eq("branch_id", branch);
   }
