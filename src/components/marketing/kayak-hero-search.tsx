@@ -161,7 +161,7 @@ export function KayakHeroSearch({
   };
 
   return (
-    <div id="book-now-search" className={cn("w-full max-w-5xl mx-auto text-left", className)}>
+    <div id="book-now-search" className={cn("w-full mx-auto text-left", className)}>
       <form
         onSubmit={handleSearchSubmit}
         className="rounded-3xl border border-border bg-card/95 backdrop-blur-xl p-4 sm:p-5 lg:p-6 shadow-2xl shadow-black/20 space-y-4"
@@ -244,91 +244,91 @@ export function KayakHeroSearch({
             )}
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-            <div className="col-span-1">
-              <label
-                htmlFor="hero-pickup-date"
-                className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
-              >
-                Pick-Up Date
-              </label>
-              <DatePicker
-                id="hero-pickup-date"
-                value={pickupDate}
-                onChange={(d) => {
-                  setPickupDate(d);
-                  if (d && (!returnDate || returnDate <= d)) {
-                    setReturnDate(addDays(d, 1));
-                  }
-                }}
-                placeholder="Select pickup date"
-              />
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+              <div>
+                <label
+                  htmlFor="hero-pickup-date"
+                  className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+                >
+                  Pick-Up Date
+                </label>
+                <DatePicker
+                  id="hero-pickup-date"
+                  value={pickupDate}
+                  onChange={(d) => {
+                    setPickupDate(d);
+                    if (d && (!returnDate || returnDate <= d)) {
+                      setReturnDate(addDays(d, 1));
+                    }
+                  }}
+                  placeholder="Select pickup date"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="hero-pickup-time"
+                  className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+                >
+                  Pick-Up Time
+                </label>
+                <TimePicker
+                  id="hero-pickup-time"
+                  value={pickupTime}
+                  onChange={setPickupTime}
+                  placeholder="Select pickup time"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="hero-return-date"
+                  className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+                >
+                  Return Date
+                </label>
+                <DatePicker
+                  id="hero-return-date"
+                  value={returnDate}
+                  onChange={setReturnDate}
+                  minDate={pickupDate}
+                  placeholder="Select return date"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="hero-return-time"
+                  className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+                >
+                  Return Time
+                </label>
+                <TimePicker
+                  id="hero-return-time"
+                  value={returnTime}
+                  onChange={setReturnTime}
+                  placeholder="Select return time"
+                />
+              </div>
             </div>
 
-            <div className="col-span-1">
-              <label
-                htmlFor="hero-pickup-time"
-                className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
-              >
-                Pick-Up Time
-              </label>
-              <TimePicker
-                id="hero-pickup-time"
-                value={pickupTime}
-                onChange={setPickupTime}
-                placeholder="Select pickup time"
-              />
-            </div>
-
-            <div className="col-span-1">
-              <label
-                htmlFor="hero-return-date"
-                className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
-              >
-                Return Date
-              </label>
-              <DatePicker
-                id="hero-return-date"
-                value={returnDate}
-                onChange={setReturnDate}
-                minDate={pickupDate}
-                placeholder="Select return date"
-              />
-            </div>
-
-            <div className="col-span-1">
-              <label
-                htmlFor="hero-return-time"
-                className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground"
-              >
-                Return Time
-              </label>
-              <TimePicker
-                id="hero-return-time"
-                value={returnTime}
-                onChange={setReturnTime}
-                placeholder="Select return time"
-              />
-            </div>
-
-            <div className="col-span-2 lg:col-span-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
               <button
                 type="submit"
                 disabled={Boolean(duration && !duration.valid)}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#ffcc00] px-4 text-xs font-black text-black shadow-md transition-all hover:bg-[#ffd633] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#ffcc00] px-6 text-xs sm:text-sm font-black text-black shadow-md transition-all hover:bg-[#ffd633] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap cursor-pointer"
               >
-                <Search className="size-4 stroke-[2.5]" />
+                <Search className="size-4 shrink-0 stroke-[2.5]" />
                 <span>Search Available Vehicles</span>
               </button>
-            </div>
 
-            <div className="col-span-2 lg:col-span-1">
               <button
                 type="button"
                 onClick={handleReset}
-                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition hover:border-[#ffcc00] hover:text-foreground hover:bg-muted/40 shadow-xs cursor-pointer"
+                className="flex min-h-12 sm:w-48 shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-6 text-xs sm:text-sm font-semibold text-muted-foreground transition hover:border-[#ffcc00] hover:text-foreground hover:bg-muted/40 shadow-xs whitespace-nowrap cursor-pointer"
               >
-                <RotateCcw className="size-3.5" />
+                <RotateCcw className="size-3.5 shrink-0" />
                 <span>Reset Filters</span>
               </button>
             </div>

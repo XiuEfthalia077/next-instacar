@@ -15,6 +15,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { getSupabase, requireRole } from "@/lib/auth";
 import { flashRedirect } from "@/lib/flash";
@@ -158,7 +159,7 @@ export async function saveUserAction(formData: FormData) {
     }
 
     revalidatePath("/admin/users");
-    revalidatePath("/admin/staff_manager");
+    revalidatePath("/admin/staff");
     revalidatePath("/admin/branches");
     revalidatePath("/admin/dashboard");
     flashRedirect(usersHome(role), "success", "Account created successfully.");
@@ -222,7 +223,7 @@ export async function saveUserAction(formData: FormData) {
   }
 
   revalidatePath("/admin/users");
-  revalidatePath("/admin/staff_manager");
+  revalidatePath("/admin/staff");
   revalidatePath("/admin/branches");
   revalidatePath("/admin/dashboard");
   flashRedirect(usersHome(role), "success", "Account updated successfully.");
@@ -248,16 +249,17 @@ export async function deleteUserAction(formData: FormData) {
 
   const supabase = await getSupabase();
 
-  const { data: existingData } = await supabase
-    .from("users")
-    .select("id, auth_id")
-    .eq("id", userId)
-    .maybeSingle();
+  const [{ data: existingData }] = await Promise.all([
+    supabase
+      .from("users")
+      .select("id, auth_id")
+      .eq("id", userId)
+      .maybeSingle(),
+    // Cleanly unassign any fleet vehicles so they safely revert to company ownership
+    supabase.from("cars").update({ user_id: null }).eq("user_id", userId),
+  ]);
 
   const existing = existingData as { id: number; auth_id: string | null } | null;
-
-  // Cleanly unassign any fleet vehicles so they safely revert to company ownership
-  await supabase.from("cars").update({ user_id: null }).eq("user_id", userId);
 
   const { error } = await supabase.from("users").delete().eq("id", userId);
 
@@ -273,7 +275,7 @@ export async function deleteUserAction(formData: FormData) {
   }
 
   revalidatePath("/admin/users");
-  revalidatePath("/admin/staff_manager");
+  revalidatePath("/admin/staff");
   revalidatePath("/admin/branches");
   revalidatePath("/admin/dashboard");
   flashRedirect(usersHome(role), "success", "User deleted successfully.");
@@ -482,45 +484,44 @@ async function applyCustomerVerification(options: {
       .eq("is_current", true);
   }
 
-  // Mark any pending account_verification table notifications as read
-  try {
-    await db
-      .from("notifications")
-      .update({ is_read: true, read_at: nowIso })
-      .eq("user_id", userId)
-      .eq("type", "account_verification");
-  } catch {
-    /* notifications table optional */
-  }
-
-  // Section 13: Send automated Account Approved / Rejected email via queueEmail
-  if (typedTarget.email) {
+  // Non-blocking secondary updates & automated email dispatch
+  const appUrl = resolveAppUrl();
+  after(async () => {
     try {
-      const appUrl = resolveAppUrl();
-      await queueEmail({
-        type: verified ? "account_approved" : "account_rejected",
-        email: typedTarget.email,
-        data: {
-          name: typedTarget.name || "Customer",
-          remarks,
-          loginUrl: `${appUrl}/login`,
-          documentsUrl: `${appUrl}/user/profile?tab=documents`,
-        },
-      });
-    } catch (mailErr) {
-      console.error("[applyCustomerVerification] email failed:", mailErr);
+      await db
+        .from("notifications")
+        .update({ is_read: true, read_at: nowIso })
+        .eq("user_id", userId)
+        .eq("type", "account_verification");
+    } catch {
+      /* notifications table optional */
     }
-  }
+
+    if (typedTarget.email) {
+      try {
+        await queueEmail({
+          type: verified ? "account_approved" : "account_rejected",
+          email: typedTarget.email,
+          data: {
+            name: typedTarget.name || "Customer",
+            remarks,
+            loginUrl: `${appUrl}/login`,
+            documentsUrl: `${appUrl}/user/profile?tab=documents`,
+          },
+        });
+      } catch (mailErr) {
+        console.error("[applyCustomerVerification] email failed:", mailErr);
+      }
+    }
+  });
 
   revalidatePath("/admin/users");
   revalidatePath("/admin/dashboard");
-  revalidatePath("/admin/bookings_online");
   revalidatePath("/staff/customers");
-  revalidatePath("/staff/bookings");
   revalidatePath("/staff/dashboard");
-  revalidatePath("/shared/booking_details");
   revalidatePath("/user/profile");
   revalidatePath("/user/dashboard");
+  revalidatePath("/user/cars");
 
   return {
     ok: true,
@@ -696,29 +697,32 @@ export async function reviewUserDocumentAction(formData: FormData) {
       })
       .eq("id", userId);
 
-    const { data: targetUser } = await db
-      .from("users")
-      .select("name, email")
-      .eq("id", userId)
-      .maybeSingle();
-
-    const typedTarget = targetUser as { name?: string | null; email?: string | null } | null;
-    if (typedTarget?.email) {
+    const documentsUrl = `${resolveAppUrl()}/user/profile?tab=documents`;
+    after(async () => {
       try {
-        await queueEmail({
-          type: "document_replacement",
-          email: typedTarget.email,
-          data: {
-            name: typedTarget.name || "Customer",
-            documentLabel,
-            remarks: cleanRemarks || "Please upload a clearer, readable copy of this document.",
-            documentsUrl: `${resolveAppUrl()}/user/profile?tab=documents`,
-          },
-        });
+        const { data: targetUser } = await db
+          .from("users")
+          .select("name, email")
+          .eq("id", userId)
+          .maybeSingle();
+
+        const typedTarget = targetUser as { name?: string | null; email?: string | null } | null;
+        if (typedTarget?.email) {
+          await queueEmail({
+            type: "document_replacement",
+            email: typedTarget.email,
+            data: {
+              name: typedTarget.name || "Customer",
+              documentLabel,
+              remarks: cleanRemarks || "Please upload a clearer, readable copy of this document.",
+              documentsUrl,
+            },
+          });
+        }
       } catch (mailErr) {
         console.error("[reviewUserDocumentAction] replacement email failed:", mailErr);
       }
-    }
+    });
   } else if (decision === "PENDING_REVIEW") {
     await db
       .from("users")
@@ -729,21 +733,22 @@ export async function reviewUserDocumentAction(formData: FormData) {
       .eq("id", userId);
   } else if (decision === "APPROVED") {
     // If account was previously REJECTED and no other current doc is REJECTED, return to PENDING_VERIFICATION
-    const { data: remainingRevs } = await db
-      .from("user_document_revisions")
-      .select("status")
-      .eq("user_id", userId)
-      .eq("is_current", true);
+    const [{ data: remainingRevs }, { data: userStatusRow }] = await Promise.all([
+      db
+        .from("user_document_revisions")
+        .select("status")
+        .eq("user_id", userId)
+        .eq("is_current", true),
+      db
+        .from("users")
+        .select("account_status")
+        .eq("id", userId)
+        .maybeSingle(),
+    ]);
 
     const hasRejected = (remainingRevs ?? []).some(
       (r) => (r as { status: string }).status === "REJECTED",
     );
-
-    const { data: userStatusRow } = await db
-      .from("users")
-      .select("account_status")
-      .eq("id", userId)
-      .maybeSingle();
 
     if (
       !hasRejected &&
@@ -763,7 +768,14 @@ export async function reviewUserDocumentAction(formData: FormData) {
   revalidatePath("/staff/customers");
   revalidatePath("/user/profile");
   revalidatePath("/user/dashboard");
-  revalidatePath(returnTo);
+  const returnToPath = returnTo.split("?")[0];
+  if (
+    returnToPath &&
+    returnToPath.startsWith("/") &&
+    !["/admin/users", "/staff/customers", "/user/profile", "/user/dashboard"].includes(returnToPath)
+  ) {
+    revalidatePath(returnToPath);
+  }
   flashRedirect(
     returnTo,
     "success",

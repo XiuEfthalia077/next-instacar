@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { LayoutDashboard } from "lucide-react";
+import { InstaCarLogo } from "@/components/common/instacar-logo";
 import { ThemeToggle } from "@/components/layout/topbar";
 import { ROLE_HOME } from "@/lib/constants";
 import type { AppSession } from "@/lib/types";
@@ -26,17 +27,21 @@ export function SiteNavbar({ session }: { session?: AppSession | null }) {
 
   return (
     <header className="sticky top-0 z-50 h-14 sm:h-16 border-b border-border/80 bg-background/95 text-foreground backdrop-blur-md transition-colors flex items-center w-full max-w-full overflow-hidden">
-      <div className="mx-auto w-full max-w-[1320px] px-2.5 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full lg:w-[90%] max-w-[1600px] px-2.5 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-1.5 sm:gap-4">
           {/* Left: Brand Logo (Links to Dashboard when logged in, or / if public) */}
           <Link
             href={isLoggedIn ? dashboardHref : "/"}
-            className="brand-gradient-text text-[1.15rem] sm:text-[1.6rem] font-black tracking-tight flex items-center gap-0.5 sm:gap-1 shrink-0 transition-opacity hover:opacity-90"
+            className="inline-flex items-center shrink-0 transition-opacity hover:opacity-90"
             title={isLoggedIn ? "Go to your dashboard" : "InstaCar Home"}
+            aria-label="InstaCar Home"
           >
-            <span>Insta</span>
-            <span className="text-amber-800 dark:text-[#ffcc00]">Car</span>
-            <span className="size-1.5 rounded-full bg-[#ffcc00] inline-block mb-1" />
+            <InstaCarLogo
+              tone="auto"
+              showTagline={true}
+              className="h-9 sm:h-10 w-auto"
+            />
+            <span className="sr-only">InstaCar Car Rental Services</span>
           </Link>
 
           {/* Right: Header Navigation Elements (Responsive across iPod/Mobile, Tablet, and Desktop) */}

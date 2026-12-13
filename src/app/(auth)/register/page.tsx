@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CarFront, CheckCircle2, ShieldCheck, Sparkles, Star, UserPlus } from "lucide-react";
+import { CheckCircle2, ShieldCheck, Sparkles, Star, UserPlus } from "lucide-react";
 
+import { InstaCarLogo } from "@/components/common/instacar-logo";
 import { RegisterForm } from "@/components/auth/register-form";
 
 export const metadata: Metadata = {
@@ -30,13 +31,16 @@ export default function RegisterPage() {
 
         {/* Top Branding */}
         <div className="relative z-10">
-          <Link href="/" className="inline-flex items-center gap-2.5 group">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-[#ffcc00] text-black font-black shadow-md group-hover:scale-105 transition-transform">
-              <CarFront className="size-5" />
-            </div>
-            <span className="text-xl font-black tracking-tight text-white">
-              Insta<span className="text-[#ffcc00]">Car</span>
-            </span>
+          <Link
+            href="/"
+            aria-label="InstaCar Home"
+            className="inline-flex items-center transition-opacity hover:opacity-90"
+          >
+            <InstaCarLogo
+              tone="dark"
+              showTagline={true}
+              className="h-10 w-auto"
+            />
           </Link>
         </div>
 
@@ -92,13 +96,16 @@ export default function RegisterPage() {
       <div className="md:col-span-6 lg:col-span-5 flex flex-col justify-center px-6 py-8 sm:px-10 lg:px-12 overflow-y-auto">
         {/* Mobile Header Branding (< md) */}
         <div className="mb-4 md:hidden text-center">
-          <Link href="/" className="inline-flex items-center gap-2 mb-1.5">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-[#ffcc00] text-black font-black">
-              <CarFront className="size-5" />
-            </div>
-            <span className="text-xl font-black tracking-tight text-foreground">
-              Insta<span className="text-[#ffcc00]">Car</span>
-            </span>
+          <Link
+            href="/"
+            aria-label="InstaCar Home"
+            className="inline-flex items-center justify-center mb-1.5 transition-opacity hover:opacity-90"
+          >
+            <InstaCarLogo
+              tone="auto"
+              showTagline={true}
+              className="h-9 w-auto"
+            />
           </Link>
         </div>
 

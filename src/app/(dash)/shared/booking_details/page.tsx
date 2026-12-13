@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 
 import {
   BookingDocumentButton,
@@ -41,11 +42,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { addCustomerInfoAction, deleteBookingItemAction } from "@/lib/actions/bookings";
 import { toggleUserVerificationAction } from "@/lib/actions/users";
 import { getBooking } from "@/lib/data/bookings";
-import { getCar } from "@/lib/data/cars";
 import { getSupabase, requireSession } from "@/lib/auth";
 import { formatDate } from "@/lib/datetime";
 import { readFlash, searchParam } from "@/lib/flash";
-import { BUCKETS, carImageUrls, signedFileUrl, signedFileUrls } from "@/lib/storage";
+import { BUCKETS, carImageUrls, signedFileUrls } from "@/lib/storage";
 import { computeOperatorShare } from "@/lib/pricing";
 
 function isPdf(path: string | null | undefined) {
@@ -76,6 +76,7 @@ export default async function SharedBookingDetailsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await connection();
   const session = await requireSession();
   if (session.role === "user") {
     redirect("/user/mybookings");
@@ -88,7 +89,7 @@ export default async function SharedBookingDetailsPage({
 
   const { booking, payment, remarks, photos } = await getBooking(session, bookingId);
 
-  const car = booking?.car_id ? await getCar(booking.car_id) : null;
+  const car = booking?.cars ?? null;
 
   const denied =
     !booking ||
@@ -120,17 +121,10 @@ export default async function SharedBookingDetailsPage({
   ].filter((entry) => Boolean(entry.path));
 
   // Strict RBAC: Operators are blocked from accessing client verification files
-  const [uploadUrls, photoUrls] = await Promise.all([
+  const uploadPaths = uploadEntries.map((entry) => entry.path ?? "");
+  const [rawUploadUrls, photoUrls] = await Promise.all([
     !isOperator && uploadEntries.length
-      ? Promise.all(
-          uploadEntries.map(async (entry) => {
-            if (!entry.path) return "";
-            // Check booking-uploads bucket first, fallback to user-documents bucket
-            const url = await signedFileUrl(supabase, BUCKETS.bookingUploads, entry.path);
-            if (url) return url;
-            return signedFileUrl(supabase, BUCKETS.userDocuments, entry.path);
-          }),
-        )
+      ? signedFileUrls(supabase, BUCKETS.bookingUploads, uploadPaths)
       : Promise.resolve<string[]>([]),
     !isOperator && photos.length
       ? signedFileUrls(
@@ -140,6 +134,24 @@ export default async function SharedBookingDetailsPage({
         )
       : Promise.resolve<string[]>([]),
   ]);
+
+  let uploadUrls = rawUploadUrls;
+  if (!isOperator && uploadEntries.length) {
+    const missingIndices = rawUploadUrls
+      .map((url, idx) => (!url ? idx : -1))
+      .filter((idx) => idx !== -1);
+    if (missingIndices.length > 0) {
+      const fallbackUrls = await signedFileUrls(
+        supabase,
+        BUCKETS.userDocuments,
+        missingIndices.map((idx) => uploadPaths[idx]),
+      );
+      uploadUrls = [...rawUploadUrls];
+      missingIndices.forEach((origIdx, j) => {
+        if (fallbackUrls[j]) uploadUrls[origIdx] = fallbackUrls[j];
+      });
+    }
+  }
 
   const documents: BookingDocument[] = !isOperator
     ? uploadEntries.map((entry, index) => ({

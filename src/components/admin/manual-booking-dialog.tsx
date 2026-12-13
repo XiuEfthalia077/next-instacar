@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   Car,
@@ -108,18 +108,38 @@ function carLabel(car: ManualCarOption) {
 export function ManualBookingDialog({
   customers,
   cars,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  hideTrigger = false,
 }: {
   customers: ManualCustomerOption[];
   cars: ManualCarOption[];
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setInternalOpen(next);
+      controlledOnOpenChange?.(next);
+    },
+    [controlledOnOpenChange],
+  );
   const [customerType, setCustomerType] = useState<"registered" | "guest">("registered");
   const [userId, setUserId] = useState("");
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
-  const [pickup, setPickup] = useState("");
-  const [returnAt, setReturnAt] = useState("");
+  const [pickup, setPickup] = useState(() => {
+    if (!controlledOpen) return "";
+    return toDateTimeInput(new Date());
+  });
+  const [returnAt, setReturnAt] = useState(() => {
+    if (!controlledOpen) return "";
+    return toDateTimeInput(new Date(Date.now() + 10 * 3_600_000));
+  });
   const [durationMode, setDurationMode] = useState<DurationMode>("custom");
   const [typeFilter, setTypeFilter] = useState("");
   const [carId, setCarId] = useState("");
@@ -170,16 +190,52 @@ export function ManualBookingDialog({
       window.removeEventListener("popstate", handleNavigationClose);
       window.removeEventListener("instacar:close-modals", handleNavigationClose);
     };
+  }, [setOpen]);
+
+  // When pathname changes, ensure modal is closed (skip initial mount)
+  const prevPathnameRef = useRef(pathname);
+  useEffect(() => {
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      setOpen(false);
+      setIsSubmitting(false);
+    }
+  }, [pathname, setOpen]);
+
+  const handleResetForm = useCallback(() => {
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {}
+    const stamp = Date.now();
+    setCustomerType("registered");
+    setUserId("");
+    setGuestName("");
+    setGuestEmail("");
+    setGuestPhone("");
+    setPickup(toDateTimeInput(new Date(stamp)));
+    setReturnAt(toDateTimeInput(new Date(stamp + 24 * 3_600_000)));
+    setDurationMode(24);
+    setTypeFilter("");
+    setCarId("");
+    setFulfillmentType("Pickup");
+    setDeliveryAddress("");
+    setReturnAddress("");
+    setDeliveryFee("0");
+    setPickupFee("0");
+    setDiscount("0");
+    setDownPayment("0");
+    setRemarks("");
+    setOverrideConflict(false);
+    setPastUnlocked(false);
+    pastConfirmedRef.current = false;
   }, []);
 
-  // When pathname changes, ensure modal is closed
-  useEffect(() => {
-    setOpen(false);
-    setIsSubmitting(false);
-  }, [pathname]);
-
   // When action completes successfully (?success= query param present)
+  const initialSearchRef = useRef(searchParams.toString());
   useEffect(() => {
+    const current = searchParams.toString();
+    if (current === initialSearchRef.current) return;
+    initialSearchRef.current = current;
     if (searchParams.get("success")) {
       setOpen(false);
       setIsSubmitting(false);
@@ -188,7 +244,7 @@ export function ManualBookingDialog({
     } else if (searchParams.get("error")) {
       setIsSubmitting(false);
     }
-  }, [searchParams, router]);
+  }, [searchParams, router, setOpen, handleResetForm]);
 
   // Restore draft from localStorage on initial render
   useEffect(() => {
@@ -266,33 +322,7 @@ export function ManualBookingDialog({
     remarks,
   ]);
 
-  const handleResetForm = () => {
-    try {
-      localStorage.removeItem(DRAFT_KEY);
-    } catch {}
-    const stamp = Date.now();
-    setCustomerType("registered");
-    setUserId("");
-    setGuestName("");
-    setGuestEmail("");
-    setGuestPhone("");
-    setPickup(toDateTimeInput(new Date(stamp)));
-    setReturnAt(toDateTimeInput(new Date(stamp + 24 * 3_600_000)));
-    setDurationMode(24);
-    setTypeFilter("");
-    setCarId("");
-    setFulfillmentType("Pickup");
-    setDeliveryAddress("");
-    setReturnAddress("");
-    setDeliveryFee("0");
-    setPickupFee("0");
-    setDiscount("0");
-    setDownPayment("0");
-    setRemarks("");
-    setOverrideConflict(false);
-    setPastUnlocked(false);
-    pastConfirmedRef.current = false;
-  };
+  // Draft persistence continues below
 
   useEffect(() => {
     setOverrideConflict(false);
@@ -334,10 +364,8 @@ export function ManualBookingDialog({
     setIsSubmitting(false);
     if (next) {
       const stamp = Date.now();
-      if (!pickup) setPickup(toDateTimeInput(new Date(stamp)));
-      if (!returnAt) {
-        setReturnAt(toDateTimeInput(new Date(stamp + 10 * 3_600_000)));
-      }
+      setPickup((prev) => prev || toDateTimeInput(new Date(stamp)));
+      setReturnAt((prev) => prev || toDateTimeInput(new Date(stamp + 10 * 3_600_000)));
     }
     setOpen(next);
   };
@@ -601,12 +629,14 @@ export function ManualBookingDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        <Button className="gap-2 font-bold shadow-xs">
-          <PlusCircle className="size-4" />
-          New Walk-in Booking
-        </Button>
-      </DialogTrigger>
+      {!hideTrigger ? (
+        <DialogTrigger asChild>
+          <Button className="gap-2 font-bold shadow-xs">
+            <PlusCircle className="size-4" />
+            New Walk-in Booking
+          </Button>
+        </DialogTrigger>
+      ) : null}
 
       <DialogContent className="max-h-[92vh] overflow-y-auto w-[95vw] sm:max-w-2xl md:max-w-3xl">
         <DialogHeader>
@@ -1335,20 +1365,22 @@ export function ManualBookingDialog({
       />
 
       {/* Interactive Uber-Style Map Modal */}
-      <UberInteractiveMapDialog
-        open={mapOpen}
-        onOpenChange={setMapOpen}
-        initialAddress={mapTarget === "delivery" ? deliveryAddress : returnAddress}
-        title={mapTarget === "delivery" ? "Pin Delivery Location" : "Pin Return Location"}
-        onConfirmLocation={({ address: resolvedAddr, deliveryFee: fee }) => {
-          if (mapTarget === "delivery") {
-            setDeliveryAddress(resolvedAddr);
-            setDeliveryFee(String(fee));
-          } else {
-            setReturnAddress(resolvedAddr);
-          }
-        }}
-      />
+      {mapOpen ? (
+        <UberInteractiveMapDialog
+          open={mapOpen}
+          onOpenChange={setMapOpen}
+          initialAddress={mapTarget === "delivery" ? deliveryAddress : returnAddress}
+          title={mapTarget === "delivery" ? "Pin Delivery Location" : "Pin Return Location"}
+          onConfirmLocation={({ address: resolvedAddr, deliveryFee: fee }) => {
+            if (mapTarget === "delivery") {
+              setDeliveryAddress(resolvedAddr);
+              setDeliveryFee(String(fee));
+            } else {
+              setReturnAddress(resolvedAddr);
+            }
+          }}
+        />
+      ) : null}
     </Dialog>
   );
 }

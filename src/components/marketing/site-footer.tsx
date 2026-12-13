@@ -1,3 +1,5 @@
+import { InstaCarLogo } from "@/components/common/instacar-logo";
+
 /**
  * The copyright year.
  *
@@ -19,11 +21,16 @@ export async function SiteFooter() {
 
   return (
     <footer className="mt-8 border-t border-border bg-muted/30 text-muted-foreground transition-colors">
-      <div className="mx-auto w-full max-w-[1320px] px-4 py-8">
+      <div className="mx-auto w-full lg:w-[90%] max-w-[1600px] px-4 sm:px-6 lg:px-8 py-8">
         <div className="grid gap-6 lg:grid-cols-2 items-center">
           <div>
-            <h3 className="mb-2 text-2xl font-black text-foreground">
-              Insta<span className="text-amber-800 dark:text-[#ffcc00]">Car</span>
+            <h3 className="mb-3">
+              <InstaCarLogo
+                tone="auto"
+                showTagline={true}
+                className="h-10 sm:h-11 w-auto"
+              />
+              <span className="sr-only">InstaCar Car Rental Services</span>
             </h3>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-md">
               Reliable, safe, and transparent car rentals in Pavia &amp; Western Visayas.

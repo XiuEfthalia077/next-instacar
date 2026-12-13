@@ -31,6 +31,12 @@ export type BookingCar = {
   user_id: number | null;
   status: string | null;
   type: string | null;
+  image_path?: string | null;
+  price_24_hours?: number | null;
+  operator_10_hours?: number | null;
+  operator_12_hours?: number | null;
+  operator_24_hours?: number | null;
+  users?: { id: number; name: string | null; role?: string | null } | null;
 };
 
 export type BookingCustomer = {
@@ -84,13 +90,40 @@ export type BookingRow = Booking & {
   branches: BookingBranch | null;
 };
 
-const BOOKING_SELECT = `
-  *,
+const BOOKING_COLUMNS = `
+  id, user_id, created_by, last_action_by, last_action_at, last_action_type,
+  branch_id, guest_name, phone_number, gmail, primary_id_path, secondary_id_path,
+  car_id, start_date, end_date, pickup_time, return_time, total_price, status,
+  booking_type, fulfillment_type, delivery_address, return_delivery_address,
+  created_at, discount_price, down_payment, extension_price, extension_hours,
+  proof_billing_path, proof_payment_path, remarks, delivery_fee, pickup_fee,
+  carwash_fee, fuel_charge, driver_fee, damage_fee
+`;
+
+const BOOKING_SELECT: string = `
+  ${BOOKING_COLUMNS},
   cars!bookings_car_id_fkey (
     id, brand, model, plate_number, branch_id, user_id, status, type
   ),
   users!bookings_user_id_fkey ( id, name, email, phone, id_verified, primary_id_url, secondary_id_url, proof_of_billing_url ),
   branches!bookings_branch_id_fkey ( id, name )
+`;
+
+const DETAIL_BOOKING_SELECT: string = `
+  ${BOOKING_COLUMNS},
+  cars!bookings_car_id_fkey (
+    id, brand, model, plate_number, branch_id, user_id, status, type,
+    image_path, price_24_hours, operator_10_hours, operator_12_hours, operator_24_hours,
+    users!cars_user_id_fkey ( id, name, role )
+  ),
+  users!bookings_user_id_fkey ( id, name, email, phone, id_verified, primary_id_url, secondary_id_url, proof_of_billing_url ),
+  branches!bookings_branch_id_fkey ( id, name )
+`;
+
+const ATTENTION_BOOKING_SELECT: string = `
+  id, booking_type, guest_name, phone_number, status, start_date, end_date, pickup_time, return_time,
+  cars!bookings_car_id_fkey ( id, brand, model, plate_number ),
+  users!bookings_user_id_fkey ( id, name, phone )
 `;
 
 export type BookingFilters = {
@@ -188,18 +221,17 @@ export async function listBookings(
       const idNum = clean.replace(/^(?:bk-?|#)?(\d+)$/i, "$1");
       const isNumericId = /^\d+$/.test(idNum);
 
-      // Search registered users matching the search term
-      const { data: matchedUsers } = await supabase
-        .from("users")
-        .select("id")
-        .or(`name.ilike.${term},email.ilike.${term},phone.ilike.${term}`);
+      const [{ data: matchedUsers }, { data: matchedCars }] = await Promise.all([
+        supabase
+          .from("users")
+          .select("id")
+          .or(`name.ilike.${term},email.ilike.${term},phone.ilike.${term}`),
+        supabase
+          .from("cars")
+          .select("id")
+          .or(`brand.ilike.${term},model.ilike.${term},plate_number.ilike.${term}`),
+      ]);
       const userIds = matchedUsers?.map((u) => u.id) ?? [];
-
-      // Search cars matching brand, model, or plate
-      const { data: matchedCars } = await supabase
-        .from("cars")
-        .select("id")
-        .or(`brand.ilike.${term},model.ilike.${term},plate_number.ilike.${term}`);
       const carIds = matchedCars?.map((c) => c.id) ?? [];
 
       const orClauses: string[] = [
@@ -246,24 +278,77 @@ export async function getBooking(
   // Strict RBAC: When an operator queries booking details, strip customer PII,
   // gross pricing, uploaded document paths, and internal admin/booking remarks
   // at the database query level so they never enter the payload.
-  const OPERATOR_DETAIL_SELECT = `
+  const OPERATOR_DETAIL_SELECT: string = `
     id, user_id, created_by, last_action_by, last_action_at, last_action_type,
     car_id, branch_id, start_date, end_date, pickup_time, return_time,
     status, booking_type, fulfillment_type, extension_hours, created_at,
     cars!bookings_car_id_fkey (
-      id, brand, model, plate_number, branch_id, user_id, status, type
+      id, brand, model, plate_number, branch_id, user_id, status, type,
+      image_path, price_24_hours, operator_10_hours, operator_12_hours, operator_24_hours,
+      users!cars_user_id_fkey ( id, name, role )
     ),
     users!bookings_user_id_fkey ( id, id_verified ),
     branches!bookings_branch_id_fkey ( id, name )
   `;
 
-  const bookings = await fetchRows<BookingRow>(
-    supabase
-      .from("bookings")
-      .select(isOperator ? OPERATOR_DETAIL_SELECT : BOOKING_SELECT)
-      .eq("id", bookingId)
-      .limit(1),
-  );
+  const [bookings, payment, photos, remarks, reviews] = await Promise.all([
+    fetchRows<BookingRow>(
+      supabase
+        .from("bookings")
+        .select(isOperator ? OPERATOR_DETAIL_SELECT : DETAIL_BOOKING_SELECT)
+        .eq("id", bookingId)
+        .limit(1),
+    ),
+    fetchRows<BookingPaymentRow>(
+      supabase
+        .from("booking_payments")
+        .select(
+          isOperator
+            ? "id, booking_id, operator_share, remitted_amount, remittance_date, owner_balance, created_at"
+            : "id, booking_id, daily_rent, carwash, extension_fee, delivery_fee, jer_delivery_fee, pickup_fee, jer_pickup_fee, fuel, driver_fee, damage_fee, agent_fee, others, total_gross, discount_amount, total_net, settled_by, settled_at, operator_share, remitted_amount, remittance_date, owner_balance, remarks, created_at",
+        )
+        .eq("booking_id", bookingId)
+        .limit(1),
+    ),
+    isOperator
+      ? Promise.resolve<{ id: number; file_name: string; uploaded_at: string | null }[]>([])
+      : fetchRows<{ id: number; file_name: string; uploaded_at: string | null }>(
+          supabase
+            .from("booking_photos")
+            .select("id, file_name, uploaded_at")
+            .eq("booking_id", bookingId)
+            .order("id", { ascending: true }),
+        ),
+    isOperator
+      ? Promise.resolve<{ id: number; remark: string; created_at: string | null; created_by: number | null }[]>([])
+      : fetchRows<{
+          id: number;
+          remark: string;
+          created_at: string | null;
+          created_by: number | null;
+        }>(
+          supabase
+            .from("booking_remarks")
+            .select("id, remark, created_at, created_by")
+            .eq("booking_id", bookingId)
+            .order("id", { ascending: true }),
+        ),
+    fetchRows<{
+      id: number;
+      rating: number | null;
+      review_text: string | null;
+      review_title: string | null;
+      status: string;
+      admin_reply: string | null;
+      created_at: string | null;
+    }>(
+      supabase
+        .from("reviews")
+        .select("id, rating, review_text, review_title, status, admin_reply, created_at")
+        .eq("booking_id", bookingId)
+        .order("id", { ascending: true }),
+    ),
+  ]);
 
   const rawBooking = bookings[0] ?? null;
   if (!rawBooking) {
@@ -301,58 +386,6 @@ export async function getBooking(
           : null,
       }
     : rawBooking;
-
-  const [payment, photos, remarks, reviews] = await Promise.all([
-    fetchRows<BookingPaymentRow>(
-      supabase
-        .from("booking_payments")
-        .select(
-          isOperator
-            ? "id, booking_id, operator_share, remitted_amount, remittance_date, owner_balance, created_at"
-            : "*",
-        )
-        .eq("booking_id", bookingId)
-        .limit(1),
-    ),
-    isOperator
-      ? Promise.resolve<{ id: number; file_name: string; uploaded_at: string | null }[]>([])
-      : fetchRows<{ id: number; file_name: string; uploaded_at: string | null }>(
-          supabase
-            .from("booking_photos")
-            .select("*")
-            .eq("booking_id", bookingId)
-            .order("id", { ascending: true }),
-        ),
-    isOperator
-      ? Promise.resolve<{ id: number; remark: string; created_at: string | null; created_by: number | null }[]>([])
-      : fetchRows<{
-          id: number;
-          remark: string;
-          created_at: string | null;
-          created_by: number | null;
-        }>(
-          supabase
-            .from("booking_remarks")
-            .select("*")
-            .eq("booking_id", bookingId)
-            .order("id", { ascending: true }),
-        ),
-    fetchRows<{
-      id: number;
-      rating: number | null;
-      review_text: string | null;
-      review_title: string | null;
-      status: string;
-      admin_reply: string | null;
-      created_at: string | null;
-    }>(
-      supabase
-        .from("reviews")
-        .select("*")
-        .eq("booking_id", bookingId)
-        .order("id", { ascending: true }),
-    ),
-  ]);
 
   return {
     booking,
@@ -489,7 +522,7 @@ export async function actionCheckList(
 
   let query = supabase
     .from("bookings")
-    .select(BOOKING_SELECT)
+    .select(ATTENTION_BOOKING_SELECT)
     .in("status", ["Pending", "Confirmed", "Released"])
     .or(`start_date.lte.${tomorrowStr},end_date.lte.${tomorrowStr}`)
     .order("start_date", { ascending: true })
@@ -670,7 +703,7 @@ export async function calendarBookings(
   }
 
   // Operators must NOT receive client PII, gross pricing, or internal remarks in the payload
-  const OPERATOR_BOOKING_SELECT = `
+  const OPERATOR_BOOKING_SELECT: string = `
     id, user_id, created_by, last_action_by, last_action_at, last_action_type,
     car_id, branch_id, start_date, end_date, pickup_time, return_time,
     status, booking_type, fulfillment_type, created_at,
@@ -893,7 +926,7 @@ export async function bookingsNeedingAttention(
 
   let query = supabase
     .from("bookings")
-    .select(BOOKING_SELECT)
+    .select(ATTENTION_BOOKING_SELECT)
     .in("status", ["Pending", "Confirmed", "Released"])
     .order("start_date", { ascending: true })
     .limit(limit);

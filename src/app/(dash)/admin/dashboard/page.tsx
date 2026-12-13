@@ -24,8 +24,9 @@ import { SectionCard } from "@/components/common/section-card";
 import { StatGridSkeleton, TableSkeleton } from "@/components/ui/admin-page-skeleton";
 import { StatCard } from "@/components/common/stat-card";
 import { StatusBadge } from "@/components/common/status-badge";
-import { requireRole } from "@/lib/auth";
-import { listBranches, listCars } from "@/lib/data/cars";
+import { getSupabase, requireRole } from "@/lib/auth";
+import { listBranches } from "@/lib/data/cars";
+import { branchFilter, fetchRows } from "@/lib/data/scope";
 import { bookingsNeedingAttention, recentBookings, actionCheckList } from "@/lib/data/bookings";
 import { NeedsAttentionPanel } from "@/components/dashboard/needs-attention-panel";
 import { ActionCheckCard } from "@/components/dashboard/action-check-card";
@@ -286,8 +287,26 @@ async function RecentBookingsSection({ session }: { session: AppSession }) {
 }
 
 async function RecentVehiclesSection({ session }: { session: AppSession }) {
-  const fleet = await listCars(session, { perPage: 5 });
-  const recentCars = fleet.rows.slice(0, 5);
+  const supabase = await getSupabase();
+  const branch = branchFilter(session);
+
+  let query = supabase
+    .from("cars")
+    .select("id, brand, model, plate_number, status")
+    .order("id", { ascending: false })
+    .limit(5);
+
+  if (branch !== null) {
+    query = query.eq("branch_id", branch);
+  }
+
+  const recentCars = await fetchRows<{
+    id: number;
+    brand: string | null;
+    model: string | null;
+    plate_number: string | null;
+    status: string;
+  }>(query);
 
   return (
     <SectionCard bodyClassName="p-0">

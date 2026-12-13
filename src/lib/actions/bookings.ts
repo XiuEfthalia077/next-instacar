@@ -120,27 +120,55 @@ function bookingsHome(session: AppSession, source: string): string {
   return manual ? "/admin/bookings_manual" : "/admin/bookings_online";
 }
 
-function refreshBookingViews(bookingId: number) {
-  revalidatePath("/admin/bookings_online");
-  revalidatePath("/admin/bookings_manual");
-  revalidatePath("/staff/bookings");
-  revalidatePath("/staff/bookings_manual");
-  revalidatePath("/staff/dashboard");
+type BookingRevalidateScope = {
+  bookingType?: "online" | "manual" | "all";
+  includeAvailability?: boolean;
+  includeFinancials?: boolean;
+  includeDetails?: boolean;
+};
+
+function refreshBookingViews(scope: BookingRevalidateScope = {}) {
+  const {
+    bookingType = "all",
+    includeAvailability = true,
+    includeFinancials = false,
+    includeDetails = true,
+  } = scope;
+
+  if (bookingType === "online" || bookingType === "all") {
+    revalidatePath("/admin/bookings_online");
+    revalidatePath("/staff/bookings");
+    revalidatePath("/user/mybookings");
+    revalidatePath("/user/dashboard");
+    if (includeAvailability) {
+      revalidatePath("/user/cars");
+    }
+  }
+  if (bookingType === "manual" || bookingType === "all") {
+    revalidatePath("/admin/bookings_manual");
+    revalidatePath("/staff/bookings_manual");
+  }
+
   revalidatePath("/admin/dashboard");
+  revalidatePath("/staff/dashboard");
   revalidatePath("/operator/bookings");
   revalidatePath("/operator/dashboard");
-  revalidatePath("/operator/revenue");
   revalidatePath("/shared/calendar");
   revalidatePath("/shared/cars");
-  revalidatePath("/shared/my_car_schedules");
-  revalidatePath("/shared/booking_details");
-  revalidatePath(`/shared/booking_details/${bookingId}`);
-  revalidatePath("/user/mybookings");
-  revalidatePath("/user/dashboard");
-  revalidatePath("/user/cars");
-  revalidatePath("/operator/view_car");
-  revalidatePath("/availability");
-  revalidatePath("/");
+
+  if (includeDetails) {
+    revalidatePath("/shared/booking_details");
+  }
+  if (includeAvailability) {
+    revalidatePath("/availability");
+    revalidatePath("/");
+  }
+  if (includeFinancials) {
+    revalidatePath("/admin/financials");
+    revalidatePath("/admin/settlements");
+    revalidatePath("/staff/staff_settlements");
+    revalidatePath("/operator/revenue");
+  }
 }
 
 type BookingRow = {
@@ -200,8 +228,11 @@ function assertBranchAccess(
 }
 
 /** Customer contact of a booking (registered customer first, guest second). */
-async function bookingContact(bookingId: number) {
-  const supabase = await getSupabase();
+async function bookingContact(
+  bookingId: number,
+  client?: NonNullable<ReturnType<typeof getAdminClient>> | Awaited<ReturnType<typeof getSupabase>>,
+) {
+  const supabase = client ?? getAdminClient() ?? (await getSupabase());
 
   const { data: booking } = await supabase
     .from("bookings")
@@ -466,7 +497,7 @@ export async function updateBookingStatusAction(formData: FormData) {
   const { data: current } = await supabase
     .from("bookings")
     .select(
-      "id, car_id, status, start_date, end_date, pickup_time, return_time, fulfillment_type, total_price, user_id, guest_name, gmail, branch_id, created_by, users!bookings_user_id_fkey ( name, email )",
+      "id, car_id, status, start_date, end_date, pickup_time, return_time, fulfillment_type, total_price, user_id, guest_name, gmail, branch_id, created_by, users!bookings_user_id_fkey ( name, email ), cars!bookings_car_id_fkey ( user_id )",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -474,6 +505,7 @@ export async function updateBookingStatusAction(formData: FormData) {
   const booking = current as (BookingRow & {
     created_by?: number | null;
     users?: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null;
+    cars?: { user_id: number | null } | { user_id: number | null }[] | null;
   }) | null;
 
   if (!booking) {
@@ -484,12 +516,8 @@ export async function updateBookingStatusAction(formData: FormData) {
 
   // If operator, verify they own the vehicle or created the booking
   if (session.role === "operator" && booking.car_id) {
-    const { data: carData } = await supabase
-      .from("cars")
-      .select("user_id")
-      .eq("id", booking.car_id)
-      .maybeSingle();
-    if (carData?.user_id !== session.userId && booking.created_by !== session.userId) {
+    const rawCar = Array.isArray(booking.cars) ? booking.cars[0] : booking.cars;
+    if (rawCar?.user_id !== session.userId && booking.created_by !== session.userId) {
       flashRedirect(back, "error", "Unauthorized: You do not own the vehicle for this reservation.");
     }
   }
@@ -519,6 +547,8 @@ export async function updateBookingStatusAction(formData: FormData) {
   const actor = session.userId;
   const db = getAdminClient() ?? supabase;
 
+  const bookingSourceType = source === "manual" ? "manual" : "online";
+
   /* ---------------- Released ---------------- */
   if (newStatus === "Released") {
     const bookingUpdate = await db
@@ -537,30 +567,32 @@ export async function updateBookingStatusAction(formData: FormData) {
 
     after(async () => {
       try {
-        await notifyAsync(
-          customerEmail,
-          vehicleReleasedEmail(customerName, siteUrl("/user/dashboard")),
-        );
-        if (statusChanged) {
-          await notifyCarOperatorOfBookingEvent({
-            bookingId,
-            carId: booking.car_id,
-            stage: "ongoing",
-            customerName,
-            pickupDate: booking.start_date,
-            pickupTime: booking.pickup_time,
-            returnDate: booking.end_date,
-            returnTime: booking.return_time,
-            fulfillmentType: booking.fulfillment_type,
-            supabase: db,
-          });
-        }
+        await Promise.allSettled([
+          notifyAsync(
+            customerEmail,
+            vehicleReleasedEmail(customerName, siteUrl("/user/dashboard")),
+          ),
+          statusChanged
+            ? notifyCarOperatorOfBookingEvent({
+                bookingId,
+                carId: booking.car_id,
+                stage: "ongoing",
+                customerName,
+                pickupDate: booking.start_date,
+                pickupTime: booking.pickup_time,
+                returnDate: booking.end_date,
+                returnTime: booking.return_time,
+                fulfillmentType: booking.fulfillment_type,
+                supabase: db,
+              })
+            : Promise.resolve(),
+        ]);
       } catch (err) {
         console.error("[bookings:after] Released email error:", err);
       }
     });
 
-    refreshBookingViews(bookingId);
+    refreshBookingViews({ bookingType: bookingSourceType, includeAvailability: true });
     flashRedirect(redirectTo || detailsUrl, "success", "Vehicle Released successfully.");
   }
 
@@ -613,31 +645,37 @@ export async function updateBookingStatusAction(formData: FormData) {
 
       after(async () => {
         try {
-          await notifyAsync(
-            customerEmail,
-            tripCompletedEmail(customerName, siteUrl(`/leave_review?booking_id=${bookingId}`)),
-          );
-          if (statusChanged) {
-            await notifyCarOperatorOfBookingEvent({
-              bookingId,
-              carId: booking.car_id,
-              stage: "completed",
-              customerName,
-              pickupDate: booking.start_date,
-              pickupTime: booking.pickup_time,
-              returnDate: booking.end_date,
-              returnTime: booking.return_time,
-              actualReturnTimestamp,
-              fulfillmentType: booking.fulfillment_type,
-              supabase: db,
-            });
-          }
+          await Promise.allSettled([
+            notifyAsync(
+              customerEmail,
+              tripCompletedEmail(customerName, siteUrl(`/leave_review?booking_id=${bookingId}`)),
+            ),
+            statusChanged
+              ? notifyCarOperatorOfBookingEvent({
+                  bookingId,
+                  carId: booking.car_id,
+                  stage: "completed",
+                  customerName,
+                  pickupDate: booking.start_date,
+                  pickupTime: booking.pickup_time,
+                  returnDate: booking.end_date,
+                  returnTime: booking.return_time,
+                  actualReturnTimestamp,
+                  fulfillmentType: booking.fulfillment_type,
+                  supabase: db,
+                })
+              : Promise.resolve(),
+          ]);
         } catch (err) {
           console.error("[bookings:after] Completed email error:", err);
         }
       });
 
-      refreshBookingViews(bookingId);
+      refreshBookingViews({
+        bookingType: bookingSourceType,
+        includeAvailability: true,
+        includeFinancials: true,
+      });
       flashRedirect(
         redirectTo || detailsUrl,
         "warning",
@@ -670,31 +708,37 @@ export async function updateBookingStatusAction(formData: FormData) {
 
     after(async () => {
       try {
-        await notifyAsync(
-          customerEmail,
-          tripCompletedEmail(customerName, siteUrl(`/leave_review?booking_id=${bookingId}`)),
-        );
-        if (statusChanged) {
-          await notifyCarOperatorOfBookingEvent({
-            bookingId,
-            carId: booking.car_id,
-            stage: "completed",
-            customerName,
-            pickupDate: booking.start_date,
-            pickupTime: booking.pickup_time,
-            returnDate: booking.end_date,
-            returnTime: booking.return_time,
-            actualReturnTimestamp,
-            fulfillmentType: booking.fulfillment_type,
-            supabase: db,
-          });
-        }
+        await Promise.allSettled([
+          notifyAsync(
+            customerEmail,
+            tripCompletedEmail(customerName, siteUrl(`/leave_review?booking_id=${bookingId}`)),
+          ),
+          statusChanged
+            ? notifyCarOperatorOfBookingEvent({
+                bookingId,
+                carId: booking.car_id,
+                stage: "completed",
+                customerName,
+                pickupDate: booking.start_date,
+                pickupTime: booking.pickup_time,
+                returnDate: booking.end_date,
+                returnTime: booking.return_time,
+                actualReturnTimestamp,
+                fulfillmentType: booking.fulfillment_type,
+                supabase: db,
+              })
+            : Promise.resolve(),
+        ]);
       } catch (err) {
         console.error("[bookings:after] Completed email error:", err);
       }
     });
 
-    refreshBookingViews(bookingId);
+    refreshBookingViews({
+      bookingType: bookingSourceType,
+      includeAvailability: true,
+      includeFinancials: true,
+    });
     flashRedirect(
       redirectTo || detailsUrl,
       "success",
@@ -716,7 +760,7 @@ export async function updateBookingStatusAction(formData: FormData) {
         rpcHandled = true;
       }
     } catch {
-      // Fall through to parallel execution
+      // Fall through to fallback execution
     }
 
     if (!rpcHandled) {
@@ -741,27 +785,29 @@ export async function updateBookingStatusAction(formData: FormData) {
     // 3. Decoupled background email dispatch using Next.js after()
     after(async () => {
       try {
-        await notifyAsync(customerEmail, bookingConfirmedEmail(customerName, siteUrl("/user/dashboard")));
-        if (statusChanged) {
-          await notifyCarOperatorOfBookingEvent({
-            bookingId,
-            carId: booking.car_id,
-            stage: "confirmed",
-            customerName,
-            pickupDate: booking.start_date,
-            pickupTime: booking.pickup_time,
-            returnDate: booking.end_date,
-            returnTime: booking.return_time,
-            fulfillmentType: booking.fulfillment_type,
-            supabase: db,
-          });
-        }
+        await Promise.allSettled([
+          notifyAsync(customerEmail, bookingConfirmedEmail(customerName, siteUrl("/user/dashboard"))),
+          statusChanged
+            ? notifyCarOperatorOfBookingEvent({
+                bookingId,
+                carId: booking.car_id,
+                stage: "confirmed",
+                customerName,
+                pickupDate: booking.start_date,
+                pickupTime: booking.pickup_time,
+                returnDate: booking.end_date,
+                returnTime: booking.return_time,
+                fulfillmentType: booking.fulfillment_type,
+                supabase: db,
+              })
+            : Promise.resolve(),
+        ]);
       } catch (err) {
         console.error("[bookings:after] Confirmed email error:", err);
       }
     });
 
-    refreshBookingViews(bookingId);
+    refreshBookingViews({ bookingType: bookingSourceType, includeAvailability: true });
     flashRedirect(redirectTo || back, "success", `Booking confirmed! Notification sent to ${customerEmail || "the customer"}.`);
   }
 
@@ -784,32 +830,38 @@ export async function updateBookingStatusAction(formData: FormData) {
 
     after(async () => {
       try {
-        await notifyAsync(customerEmail, bookingCancelledEmail(customerName, siteUrl("/user/dashboard")));
-        if (statusChanged) {
-          await notifyCarOperatorOfBookingEvent({
-            bookingId,
-            carId: booking.car_id,
-            stage: "cancelled",
-            customerName,
-            pickupDate: booking.start_date,
-            pickupTime: booking.pickup_time,
-            returnDate: booking.end_date,
-            returnTime: booking.return_time,
-            fulfillmentType: booking.fulfillment_type,
-            cancellationReason,
-            supabase: db,
-          });
-        }
+        await Promise.allSettled([
+          notifyAsync(customerEmail, bookingCancelledEmail(customerName, siteUrl("/user/dashboard"))),
+          statusChanged
+            ? notifyCarOperatorOfBookingEvent({
+                bookingId,
+                carId: booking.car_id,
+                stage: "cancelled",
+                customerName,
+                pickupDate: booking.start_date,
+                pickupTime: booking.pickup_time,
+                returnDate: booking.end_date,
+                returnTime: booking.return_time,
+                fulfillmentType: booking.fulfillment_type,
+                cancellationReason,
+                supabase: db,
+              })
+            : Promise.resolve(),
+        ]);
       } catch (err) {
         console.error("[bookings:after] Cancelled email error:", err);
       }
     });
 
-    refreshBookingViews(bookingId);
+    refreshBookingViews({
+      bookingType: bookingSourceType,
+      includeAvailability: true,
+      includeFinancials: true,
+    });
     flashRedirect(redirectTo || back, "success", "Booking cancelled and email sent.");
   }
 
-  refreshBookingViews(bookingId);
+  refreshBookingViews({ bookingType: bookingSourceType, includeAvailability: true });
   flashRedirect(redirectTo || back, "success", `Booking status updated to ${newStatus}.`);
 }
 
@@ -838,13 +890,33 @@ export async function addManualBookingAction(formData: FormData) {
     flashRedirect(home, "error", "Please fill in all required fields (vehicle and rental dates).");
   }
 
-  const overlap = await hasOverlap({
-    carId,
-    start: startDate,
-    end: endDate,
-    pickupTime,
-    returnTime,
-  });
+  const startStamp = wallClockTimestamp(startDate, pickupTime);
+  const endStamp = wallClockTimestamp(endDate, returnTime);
+  const hours = (endStamp - startStamp) / 3_600_000;
+
+  if (hours <= 0) {
+    flashRedirect(home, "error", "Return date/time must be after pickup date/time!");
+  }
+
+  const uploadEntries = [
+    ["primary_id", "primary", "primary", file(formData, "primary_id")],
+    ["secondary_id", "secondary", "secondary", file(formData, "secondary_id")],
+    ["proof_of_billing", "billing", "billing", file(formData, "proof_of_billing")],
+  ] as const;
+  const hasUploads = uploadEntries.some(([, , , f]) => Boolean(f));
+
+  const [overlap, car] = await Promise.all([
+    hasUploads
+      ? hasOverlap({
+          carId,
+          start: startDate,
+          end: endDate,
+          pickupTime,
+          returnTime,
+        })
+      : Promise.resolve(false),
+    carPricing(carId),
+  ]);
 
   if (overlap && !overrideConflict) {
     flashRedirect(
@@ -854,18 +926,8 @@ export async function addManualBookingAction(formData: FormData) {
     );
   }
 
-  const car = await carPricing(carId);
-
   if (!car) {
     flashRedirect(home, "error", "Vehicle not found.");
-  }
-
-  const startStamp = wallClockTimestamp(startDate, pickupTime);
-  const endStamp = wallClockTimestamp(endDate, returnTime);
-  const hours = (endStamp - startStamp) / 3_600_000;
-
-  if (hours <= 0) {
-    flashRedirect(home, "error", "Return date/time must be after pickup date/time!");
   }
 
   const baseRate = priceFor(car, hours);
@@ -903,23 +965,20 @@ export async function addManualBookingAction(formData: FormData) {
     billing: "",
   };
 
-  for (const [field, prefix, key] of [
-    ["primary_id", "primary", "primary"],
-    ["secondary_id", "secondary", "secondary"],
-    ["proof_of_billing", "billing", "billing"],
-  ] as const) {
-    const upload = file(formData, field);
-    if (!upload) continue;
-
-    const fileName = buildFileName(prefix, upload);
-    const result = await uploadFile(db, {
-      bucket: BUCKETS.bookingUploads,
-      folder,
-      fileName,
-      file: upload,
-    });
-
-    if (result.ok) uploads[key] = `${folder}/${fileName}`;
+  if (hasUploads) {
+    await Promise.all(
+      uploadEntries.map(async ([, prefix, key, upload]) => {
+        if (!upload) return;
+        const fileName = buildFileName(prefix, upload);
+        const result = await uploadFile(db, {
+          bucket: BUCKETS.bookingUploads,
+          folder,
+          fileName,
+          file: upload,
+        });
+        if (result.ok) uploads[key] = `${folder}/${fileName}`;
+      }),
+    );
   }
 
   const rawFulfillment = str(formData, "fulfillment_type");
@@ -1011,89 +1070,87 @@ export async function addManualBookingAction(formData: FormData) {
 
   await db.from("cars").update({ status: "Active" }).eq("id", carId);
 
-  revalidatePath("/admin/bookings_manual");
-  revalidatePath("/staff/bookings_manual");
-  revalidatePath("/shared/calendar");
-  revalidatePath("/shared/cars");
-
   const bookingId = (inserted as { id: number } | null)?.id ?? 0;
-  if (bookingId) refreshBookingViews(bookingId);
+  refreshBookingViews({ bookingType: "manual", includeAvailability: true });
 
-  // Feature B: Queue walk-in / manual booking confirmation to client & admin
-  try {
-    const carName = `${car.brand ?? ""} ${car.model ?? ""}`.trim() || "Vehicle";
-    let recipientEmail = guestEmail;
-    let recipientName = guestName || "Customer";
+  // Feature B: Queue walk-in / manual booking confirmation to client & admin in background
+  const appUrl = resolveAppUrl();
+  const adminEmail = adminInbox();
+  after(async () => {
+    try {
+      const carName = `${car.brand ?? ""} ${car.model ?? ""}`.trim() || "Vehicle";
+      let recipientEmail = guestEmail;
+      let recipientName = guestName || "Customer";
 
-    if (!recipientEmail && userId) {
-      const { data: member } = await supabase
-        .from("users")
-        .select("name, email")
-        .eq("id", userId)
-        .maybeSingle();
-      if (member?.email) {
-        recipientEmail = member.email;
-        if (member.name) recipientName = member.name;
+      if (!recipientEmail && userId) {
+        const { data: member } = await db
+          .from("users")
+          .select("name, email")
+          .eq("id", userId)
+          .maybeSingle();
+        if (member?.email) {
+          recipientEmail = member.email;
+          if (member.name) recipientName = member.name;
+        }
       }
-    }
 
-    if (recipientEmail) {
-      await queueEmail({
-        type: "booking_client_confirmation",
-        email: recipientEmail,
-        data: {
-          bookingId,
-          name: recipientName,
-          carName,
-          startDate,
-          endDate,
-          pickupTime,
-          returnTime,
-          fulfillmentType,
-          deliveryAddress,
-          totalPrice,
-          dashboardUrl: `${resolveAppUrl()}/user/mybookings`,
-        },
-      });
+      await Promise.allSettled([
+        recipientEmail
+          ? queueEmail({
+              type: "booking_client_confirmation",
+              email: recipientEmail,
+              data: {
+                bookingId,
+                name: recipientName,
+                carName,
+                startDate,
+                endDate,
+                pickupTime,
+                returnTime,
+                fulfillmentType,
+                deliveryAddress,
+                totalPrice,
+                dashboardUrl: `${appUrl}/user/mybookings`,
+              },
+            })
+          : Promise.resolve(),
+        adminEmail
+          ? queueEmail({
+              type: "booking_admin_notification",
+              email: adminEmail,
+              data: {
+                bookingId,
+                customerName: recipientName,
+                customerEmail: recipientEmail || null,
+                customerPhone: guestPhone || null,
+                carName,
+                startDate,
+                endDate,
+                bookingType: "manual",
+                totalPrice,
+                adminUrl: `${appUrl}/admin/bookings_manual`,
+              },
+            })
+          : Promise.resolve(),
+        bookingId
+          ? notifyCarOperatorOfBookingEvent({
+              bookingId,
+              carId,
+              stage: "booked",
+              customerName: recipientName,
+              pickupDate: startDate,
+              pickupTime,
+              returnDate: endDate,
+              returnTime,
+              fulfillmentType,
+              supabase: db,
+            })
+          : Promise.resolve(),
+      ]);
+    } catch (err) {
+      console.error("[addManualBookingAction] Failed to enqueue booking notifications:", err);
     }
-
-    const adminEmail = adminInbox();
-    if (adminEmail) {
-      await queueEmail({
-        type: "booking_admin_notification",
-        email: adminEmail,
-        data: {
-          bookingId,
-          customerName: recipientName,
-          customerEmail: recipientEmail || null,
-          customerPhone: guestPhone || null,
-          carName,
-          startDate,
-          endDate,
-          bookingType: "manual",
-          totalPrice,
-          adminUrl: `${resolveAppUrl()}/admin/bookings_manual`,
-        },
-      });
-    }
-
-    if (bookingId) {
-      await notifyCarOperatorOfBookingEvent({
-        bookingId,
-        carId,
-        stage: "booked",
-        customerName: recipientName,
-        pickupDate: startDate,
-        pickupTime,
-        returnDate: endDate,
-        returnTime,
-        fulfillmentType,
-        supabase: db,
-      });
-    }
-  } catch (err) {
-    console.error("[addManualBookingAction] Failed to enqueue booking notifications:", err);
-  }
+  });
 
   flashRedirect(
     home,
@@ -1132,14 +1189,27 @@ export async function updateBookingAction(formData: FormData) {
   const returnTime = timeValue(returnRaw.slice(11, 16));
   const overrideConflict = str(formData, "override_conflict") === "true";
 
-  const overlap = await hasOverlap({
-    carId,
-    start: startDate,
-    end: endDate,
-    pickupTime,
-    returnTime,
-    excludeBookingId: bookingId,
-  });
+  const supabase = await getSupabase();
+  const db = getAdminClient() ?? supabase;
+
+  const [overlap, { data: oldData }, car] = await Promise.all([
+    hasOverlap({
+      carId,
+      start: startDate,
+      end: endDate,
+      pickupTime,
+      returnTime,
+      excludeBookingId: bookingId,
+    }),
+    db
+      .from("bookings")
+      .select(
+        "id, car_id, status, user_id, guest_name, gmail, primary_id_path, secondary_id_path, proof_billing_path, branch_id, start_date, end_date, pickup_time, return_time, fulfillment_type, delivery_address, return_delivery_address",
+      )
+      .eq("id", bookingId)
+      .maybeSingle(),
+    carPricing(carId),
+  ]);
 
   if (overlap && !overrideConflict) {
     flashRedirect(
@@ -1148,17 +1218,6 @@ export async function updateBookingAction(formData: FormData) {
       "This vehicle is already booked or unavailable during your selected time slot.",
     );
   }
-
-  const supabase = await getSupabase();
-  const db = getAdminClient() ?? supabase;
-
-  const { data: oldData } = await db
-    .from("bookings")
-    .select(
-      "id, car_id, status, user_id, guest_name, gmail, primary_id_path, secondary_id_path, proof_billing_path, branch_id, start_date, end_date, pickup_time, return_time, fulfillment_type, delivery_address, return_delivery_address",
-    )
-    .eq("id", bookingId)
-    .maybeSingle();
 
   const old = oldData as BookingRow | null;
 
@@ -1177,7 +1236,6 @@ export async function updateBookingAction(formData: FormData) {
   const cancellationReason =
     str(formData, "cancellation_reason") || str(formData, "reason") || null;
 
-  const car = await carPricing(carId);
   if (!car) flashRedirect(home, "error", "Vehicle not found.");
 
   const hours = (ret.getTime() - pickup.getTime()) / 3_600_000;
@@ -1197,24 +1255,28 @@ export async function updateBookingAction(formData: FormData) {
     billing: old.proof_billing_path ?? "",
   };
 
-  for (const [field, prefix, key] of [
-    ["primary_id", "primary", "primary"],
-    ["secondary_id", "secondary", "secondary"],
-    ["proof_of_billing", "billing", "billing"],
-  ] as const) {
-    const upload = file(formData, field);
-    if (!upload) continue;
+  await Promise.all(
+    (
+      [
+        ["primary_id", "primary", "primary"],
+        ["secondary_id", "secondary", "secondary"],
+        ["proof_of_billing", "billing", "billing"],
+      ] as const
+    ).map(async ([field, prefix, key]) => {
+      const upload = file(formData, field);
+      if (!upload) return;
 
-    const fileName = buildFileName(prefix, upload);
-    const result = await uploadFile(db, {
-      bucket: BUCKETS.bookingUploads,
-      folder,
-      fileName,
-      file: upload,
-    });
+      const fileName = buildFileName(prefix, upload);
+      const result = await uploadFile(db, {
+        bucket: BUCKETS.bookingUploads,
+        folder,
+        fileName,
+        file: upload,
+      });
 
-    if (result.ok) paths[key] = `${folder}/${fileName}`;
-  }
+      if (result.ok) paths[key] = `${folder}/${fileName}`;
+    }),
+  );
 
   const { error } = await db
     .from("bookings")
@@ -1259,8 +1321,10 @@ export async function updateBookingAction(formData: FormData) {
   if (error) flashRedirect(home, "error", `Failed to update booking: ${error.message}`);
 
   if (old.car_id && old.car_id !== carId) {
-    await db.from("cars").update({ status: "Available" }).eq("id", old.car_id);
-    await db.from("cars").update({ status: "Active" }).eq("id", carId);
+    await Promise.all([
+      db.from("cars").update({ status: "Available" }).eq("id", old.car_id),
+      db.from("cars").update({ status: "Active" }).eq("id", carId),
+    ]);
   }
 
   const oldPickupTime = timeValue(old.pickup_time ?? "");
@@ -1285,66 +1349,75 @@ export async function updateBookingAction(formData: FormData) {
   const operatorStage = operatorStatusStage ?? (shouldNotifyOperatorReschedule ? "rescheduled" : null);
 
   if (scheduleChanged || vehicleChanged || operatorStage) {
-    const prevCar = vehicleChanged && old.car_id ? await carPricing(old.car_id) : null;
-    const previousCarName = prevCar
-      ? `${prevCar.brand ?? ""} ${prevCar.model ?? ""}`.trim() || undefined
-      : undefined;
     const carName = `${car.brand ?? ""} ${car.model ?? ""}`.trim() || "Vehicle";
-    const changes: string[] = [];
-    if (vehicleChanged) changes.push(`Vehicle changed to ${carName}`);
-    if (scheduleChanged) changes.push(`Schedule updated to ${startDate} ${pickupTime} – ${endDate} ${returnTime}`);
-    const contact = await bookingContact(bookingId);
     const actualReturnTimestamp =
       operatorStage === "completed" ? `${manilaNowString()} PHT` : null;
     const previousSchedule = `${old.start_date} ${oldPickupTime} – ${old.end_date} ${oldReturnTime}`;
 
-    if (contact.email || operatorStage) {
-      after(async () => {
-        try {
-          if ((scheduleChanged || vehicleChanged) && contact.email) {
-            await queueEmail({
-              type: "booking_updated",
-              email: contact.email,
-              data: {
-                name: contact.name,
-                bookingId,
-                carName,
-                previousCarName,
-                startDate,
-                endDate,
-                pickupTime,
-                returnTime,
-                totalPrice,
-                changeSummary: changes.join("; "),
-              },
-            });
-          }
-          if (operatorStage) {
-            await notifyCarOperatorOfBookingEvent({
-              bookingId,
-              carId,
-              stage: operatorStage,
-              customerName: contact.name,
-              pickupDate: startDate,
-              pickupTime,
-              returnDate: endDate,
-              returnTime,
-              actualReturnTimestamp,
-              fulfillmentType: old.fulfillment_type ?? null,
-              cancellationReason,
-              previousSchedule: operatorStage === "rescheduled" ? previousSchedule : null,
-              changeSummary: operatorStage === "rescheduled" ? changes.join("; ") || null : null,
-              supabase: db,
-            });
-          }
-        } catch (err) {
-          console.error("[updateBookingAction] notification email error:", err);
+    after(async () => {
+      try {
+        const [prevCar, contact] = await Promise.all([
+          vehicleChanged && old.car_id ? carPricing(old.car_id) : Promise.resolve(null),
+          bookingContact(bookingId, db),
+        ]);
+        const previousCarName = prevCar
+          ? `${prevCar.brand ?? ""} ${prevCar.model ?? ""}`.trim() || undefined
+          : undefined;
+        const changes: string[] = [];
+        if (vehicleChanged) changes.push(`Vehicle changed to ${carName}`);
+        if (scheduleChanged) {
+          changes.push(`Schedule updated to ${startDate} ${pickupTime} – ${endDate} ${returnTime}`);
         }
-      });
-    }
+
+        await Promise.allSettled([
+          (scheduleChanged || vehicleChanged) && contact.email
+            ? queueEmail({
+                type: "booking_updated",
+                email: contact.email,
+                data: {
+                  name: contact.name,
+                  bookingId,
+                  carName,
+                  previousCarName,
+                  startDate,
+                  endDate,
+                  pickupTime,
+                  returnTime,
+                  totalPrice,
+                  changeSummary: changes.join("; "),
+                },
+              })
+            : Promise.resolve(),
+          operatorStage
+            ? notifyCarOperatorOfBookingEvent({
+                bookingId,
+                carId,
+                stage: operatorStage,
+                customerName: contact.name,
+                pickupDate: startDate,
+                pickupTime,
+                returnDate: endDate,
+                returnTime,
+                actualReturnTimestamp,
+                fulfillmentType: old.fulfillment_type ?? null,
+                cancellationReason,
+                previousSchedule: operatorStage === "rescheduled" ? previousSchedule : null,
+                changeSummary: operatorStage === "rescheduled" ? changes.join("; ") || null : null,
+                supabase: db,
+              })
+            : Promise.resolve(),
+        ]);
+      } catch (err) {
+        console.error("[updateBookingAction] notification email error:", err);
+      }
+    });
   }
 
-  refreshBookingViews(bookingId);
+  refreshBookingViews({
+    bookingType: source === "manual" ? "manual" : "online",
+    includeAvailability: scheduleChanged || vehicleChanged || statusChanged,
+    includeFinancials: statusChanged && (nextStatus === "Completed" || nextStatus === "Cancelled"),
+  });
   flashRedirect(home, "success", `Booking updated successfully! New total: ${totalPrice.toFixed(2)}`);
 }
 
@@ -1361,16 +1434,45 @@ export async function updateReservationAction(formData: FormData) {
 
   if (!bookingId) flashRedirect(home, "error", "Invalid booking.");
 
+  const startDate = str(formData, "start_date");
+  const endDate = str(formData, "end_date");
+  const pickupTime = timeValue(str(formData, "pickup_time"));
+  const returnTime = timeValue(str(formData, "return_time"));
+
+  if (!startDate || !endDate) flashRedirect(home, "error", "Invalid dates.");
+
+  const formCarId = int(formData, "car_id");
+  const uploadEntries = [
+    ["primary_id", "primary", "primary", file(formData, "primary_id")],
+    ["secondary_id", "secondary", "secondary", file(formData, "secondary_id")],
+    ["proof_of_billing", "billing", "billing", file(formData, "proof_of_billing")],
+    ["proof_of_payment", "payment", "payment", file(formData, "proof_of_payment")],
+  ] as const;
+  const hasUploads = uploadEntries.some(([, , , f]) => Boolean(f));
+
   const supabase = await getSupabase();
   const db = getAdminClient() ?? supabase;
 
-  const { data: oldData } = await db
-    .from("bookings")
-    .select(
-      "id, car_id, status, start_date, end_date, pickup_time, return_time, primary_id_path, secondary_id_path, proof_billing_path, proof_payment_path, branch_id, total_price, delivery_fee, pickup_fee, discount_price",
-    )
-    .eq("id", bookingId)
-    .maybeSingle();
+  const [{ data: oldData }, preUploadOverlap, prefetchedNewCar] = await Promise.all([
+    db
+      .from("bookings")
+      .select(
+        "id, car_id, status, start_date, end_date, pickup_time, return_time, primary_id_path, secondary_id_path, proof_billing_path, proof_payment_path, branch_id, total_price, delivery_fee, pickup_fee, discount_price",
+      )
+      .eq("id", bookingId)
+      .maybeSingle(),
+    formCarId > 0 && hasUploads
+      ? hasOverlap({
+          carId: formCarId,
+          start: startDate,
+          end: endDate,
+          pickupTime,
+          returnTime,
+          excludeBookingId: bookingId,
+        })
+      : Promise.resolve(false),
+    formCarId > 0 ? carPricing(formCarId) : Promise.resolve(null),
+  ]);
 
   const old = oldData as (BookingRow & {
     delivery_fee?: number | null;
@@ -1381,14 +1483,7 @@ export async function updateReservationAction(formData: FormData) {
 
   assertBranchAccess(session, old.branch_id, home);
 
-  const startDate = str(formData, "start_date");
-  const endDate = str(formData, "end_date");
-  const pickupTime = timeValue(str(formData, "pickup_time"));
-  const returnTime = timeValue(str(formData, "return_time"));
-
-  if (!startDate || !endDate) flashRedirect(home, "error", "Invalid dates.");
-
-  const carId = int(formData, "car_id") || old.car_id || 0;
+  const carId = formCarId || old.car_id || 0;
 
   // Task 5: Lock vehicle swap if booking status is RELEASED, ACTIVE, or COMPLETED
   const oldStatusNorm = (old.status ?? "").toUpperCase();
@@ -1398,21 +1493,25 @@ export async function updateReservationAction(formData: FormData) {
     }
   }
 
-  const overlap = await hasOverlap({
-    carId,
-    start: startDate,
-    end: endDate,
-    pickupTime,
-    returnTime,
-    excludeBookingId: bookingId,
-  });
-
-  if (overlap) {
-    flashRedirect(
-      home,
-      "error",
-      "This vehicle is already booked or unavailable during selected dates.",
-    );
+  if (hasUploads) {
+    const overlap =
+      formCarId > 0
+        ? preUploadOverlap
+        : await hasOverlap({
+            carId,
+            start: startDate,
+            end: endDate,
+            pickupTime,
+            returnTime,
+            excludeBookingId: bookingId,
+          });
+    if (overlap) {
+      flashRedirect(
+        home,
+        "error",
+        "This vehicle is already booked or unavailable during selected dates.",
+      );
+    }
   }
 
   const fulfillment = fulfillmentValue(str(formData, "fulfillment_type", "pickup"));
@@ -1429,38 +1528,39 @@ export async function updateReservationAction(formData: FormData) {
     payment: old.proof_payment_path ?? "",
   };
 
-  for (const [field, prefix, key] of [
-    ["primary_id", "primary", "primary"],
-    ["secondary_id", "secondary", "secondary"],
-    ["proof_of_billing", "billing", "billing"],
-    ["proof_of_payment", "payment", "payment"],
-  ] as const) {
-    const upload = file(formData, field);
-    if (!upload) continue;
-
-    const fileName = buildFileName(prefix, upload);
-    const result = await uploadFile(db, {
-      bucket: BUCKETS.bookingUploads,
-      folder,
-      fileName,
-      file: upload,
-    });
-
-    if (result.ok) paths[key] = `${folder}/${fileName}`;
+  if (hasUploads) {
+    await Promise.all(
+      uploadEntries.map(async ([, prefix, key, upload]) => {
+        if (!upload) return;
+        const fileName = buildFileName(prefix, upload);
+        const result = await uploadFile(db, {
+          bucket: BUCKETS.bookingUploads,
+          folder,
+          fileName,
+          file: upload,
+        });
+        if (result.ok) paths[key] = `${folder}/${fileName}`;
+      }),
+    );
   }
 
   let resolvedFinalTotal = money(formData, "total_price");
 
   const releaseLock = await bookingMutex.lock(`car:${carId}`);
   try {
-    const raceOverlap = await hasOverlap({
-      carId,
-      start: startDate,
-      end: endDate,
-      pickupTime,
-      returnTime,
-      excludeBookingId: bookingId,
-    });
+    const needsCarPricing = Boolean(carId && carId !== old.car_id && !prefetchedNewCar);
+    const [raceOverlap, loadedNewCar] = await Promise.all([
+      hasOverlap({
+        carId,
+        start: startDate,
+        end: endDate,
+        pickupTime,
+        returnTime,
+        excludeBookingId: bookingId,
+      }),
+      needsCarPricing ? carPricing(carId) : Promise.resolve(prefetchedNewCar),
+    ]);
+
     if (raceOverlap) {
       flashRedirect(
         home,
@@ -1472,26 +1572,18 @@ export async function updateReservationAction(formData: FormData) {
     let finalTotalPrice = money(formData, "total_price");
 
     // If unit changed and rate needs recalculating:
-    if (carId && carId !== old.car_id) {
-      const { data: newCar } = await db
-        .from("cars")
-        .select("id, brand, model, price_10_hours, price_12_hours, price_24_hours, ext_price_1_6, ext_price_7_10, ext_price_11_12, ext_price_13_24")
-        .eq("id", carId)
-        .maybeSingle();
-
-      if (newCar) {
-        const p = new Date(`${startDate}T${pickupTime || "00:00:00"}`);
-        const r = new Date(`${endDate}T${returnTime || "23:59:59"}`);
-        const hours = (r.getTime() - p.getTime()) / 3_600_000;
-        if (hours > 0) {
-          const newBaseRate = priceFor(newCar as CarPricing, hours);
-          const delFee = Number(old.delivery_fee ?? 0);
-          const pickFee = Number(old.pickup_fee ?? 0);
-          const disc = Number(old.discount_price ?? 0);
-          // If total_price in form was unchanged from old total, recalculate with new unit rate
-          if (!finalTotalPrice || finalTotalPrice === old.total_price) {
-            finalTotalPrice = Math.max(0, newBaseRate + delFee + pickFee - disc);
-          }
+    if (carId && carId !== old.car_id && loadedNewCar) {
+      const p = new Date(`${startDate}T${pickupTime || "00:00:00"}`);
+      const r = new Date(`${endDate}T${returnTime || "23:59:59"}`);
+      const hours = (r.getTime() - p.getTime()) / 3_600_000;
+      if (hours > 0) {
+        const newBaseRate = priceFor(loadedNewCar, hours);
+        const delFee = Number(old.delivery_fee ?? 0);
+        const pickFee = Number(old.pickup_fee ?? 0);
+        const disc = Number(old.discount_price ?? 0);
+        // If total_price in form was unchanged from old total, recalculate with new unit rate
+        if (!finalTotalPrice || finalTotalPrice === old.total_price) {
+          finalTotalPrice = Math.max(0, newBaseRate + delFee + pickFee - disc);
         }
       }
     }
@@ -1554,68 +1646,79 @@ export async function updateReservationAction(formData: FormData) {
     operatorScheduleChanged && isActiveOrConfirmedStatus(old.status);
 
   if (scheduleChanged || vehicleChanged || shouldNotifyOperatorReschedule) {
-    const [newCarInfo, prevCarInfo, contact] = await Promise.all([
-      carId ? carPricing(carId) : Promise.resolve(null),
-      vehicleChanged && old.car_id ? carPricing(old.car_id) : Promise.resolve(null),
-      bookingContact(bookingId),
-    ]);
-    const carName = newCarInfo
-      ? `${newCarInfo.brand ?? ""} ${newCarInfo.model ?? ""}`.trim() || "Vehicle"
-      : "Vehicle";
-    const previousCarName = prevCarInfo
-      ? `${prevCarInfo.brand ?? ""} ${prevCarInfo.model ?? ""}`.trim() || undefined
-      : undefined;
-    const changes: string[] = [];
-    if (vehicleChanged) changes.push(`Vehicle changed to ${carName}`);
-    if (scheduleChanged) changes.push(`Schedule updated to ${startDate} ${pickupTime} – ${endDate} ${returnTime}`);
     const previousSchedule = `${old.start_date} ${oldPickupTime} – ${old.end_date} ${oldReturnTime}`;
 
-    if (contact.email || shouldNotifyOperatorReschedule) {
-      after(async () => {
-        try {
-          if (contact.email && (scheduleChanged || vehicleChanged)) {
-            await queueEmail({
-              type: "booking_updated",
-              email: contact.email,
-              data: {
-                name: contact.name,
+    after(async () => {
+      try {
+        const [newCarInfo, prevCarInfo, contact] = await Promise.all([
+          prefetchedNewCar
+            ? Promise.resolve(prefetchedNewCar)
+            : carId
+              ? carPricing(carId)
+              : Promise.resolve(null),
+          vehicleChanged && old.car_id ? carPricing(old.car_id) : Promise.resolve(null),
+          bookingContact(bookingId, db),
+        ]);
+        const carName = newCarInfo
+          ? `${newCarInfo.brand ?? ""} ${newCarInfo.model ?? ""}`.trim() || "Vehicle"
+          : "Vehicle";
+        const previousCarName = prevCarInfo
+          ? `${prevCarInfo.brand ?? ""} ${prevCarInfo.model ?? ""}`.trim() || undefined
+          : undefined;
+        const changes: string[] = [];
+        if (vehicleChanged) changes.push(`Vehicle changed to ${carName}`);
+        if (scheduleChanged) {
+          changes.push(`Schedule updated to ${startDate} ${pickupTime} – ${endDate} ${returnTime}`);
+        }
+
+        await Promise.allSettled([
+          contact.email && (scheduleChanged || vehicleChanged)
+            ? queueEmail({
+                type: "booking_updated",
+                email: contact.email,
+                data: {
+                  name: contact.name,
+                  bookingId,
+                  carName,
+                  previousCarName,
+                  startDate,
+                  endDate,
+                  pickupTime,
+                  returnTime,
+                  fulfillmentType: fulfillment,
+                  totalPrice: resolvedFinalTotal,
+                  changeSummary: changes.join("; "),
+                },
+              })
+            : Promise.resolve(),
+          shouldNotifyOperatorReschedule
+            ? notifyCarOperatorOfBookingEvent({
                 bookingId,
-                carName,
-                previousCarName,
-                startDate,
-                endDate,
+                carId,
+                stage: "rescheduled",
+                customerName: contact.name,
+                pickupDate: startDate,
                 pickupTime,
+                returnDate: endDate,
                 returnTime,
                 fulfillmentType: fulfillment,
-                totalPrice: resolvedFinalTotal,
-                changeSummary: changes.join("; "),
-              },
-            });
-          }
-          if (shouldNotifyOperatorReschedule) {
-            await notifyCarOperatorOfBookingEvent({
-              bookingId,
-              carId,
-              stage: "rescheduled",
-              customerName: contact.name,
-              pickupDate: startDate,
-              pickupTime,
-              returnDate: endDate,
-              returnTime,
-              fulfillmentType: fulfillment,
-              previousSchedule,
-              changeSummary: changes.join("; ") || null,
-              supabase: db,
-            });
-          }
-        } catch (err) {
-          console.error("[updateReservationAction] notification email error:", err);
-        }
-      });
-    }
+                previousSchedule,
+                changeSummary: changes.join("; ") || null,
+                supabase: db,
+              })
+            : Promise.resolve(),
+        ]);
+      } catch (err) {
+        console.error("[updateReservationAction] notification email error:", err);
+      }
+    });
   }
 
-  refreshBookingViews(bookingId);
+  refreshBookingViews({
+    bookingType: source === "manual" ? "manual" : "online",
+    includeAvailability: scheduleChanged || vehicleChanged,
+    includeFinancials: resolvedFinalTotal !== Number(old.total_price ?? 0),
+  });
   flashRedirect(home, "success", "Reservation details updated successfully!");
 }
 
@@ -1855,11 +1958,12 @@ export async function savePaymentAction(formData: FormData) {
 
   revalidatePath("/admin/settlements");
   revalidatePath("/staff/staff_settlements");
-  revalidatePath("/admin/income");
-  revalidatePath("/admin/admin_revenue");
+  revalidatePath("/admin/financials");
   revalidatePath("/staff/staff_gross");
   revalidatePath("/admin/operator_revenue");
   revalidatePath("/admin/remittance");
+  revalidatePath("/operator/revenue");
+  revalidatePath("/shared/booking_details");
 
   flashRedirect(home, "success", message);
 }
@@ -2032,34 +2136,11 @@ export async function deleteBookingAction(formData: FormData) {
     flashRedirect(redirectTo, "error", "Booking not found or already deleted.");
   }
 
-  // 2. Cleanup storage photos & verification uploads if any
-  try {
-    const { data: photos } = await supabase
-      .from("booking_photos")
-      .select("file_name")
-      .eq("booking_id", bookingId);
-
-    if (photos && photos.length > 0) {
-      for (const p of photos) {
-        if (p.file_name) {
-          await removeFile(supabase, BUCKETS.bookingPhotos, bookingPhotoKey(p.file_name));
-        }
-      }
-    }
-
-    const docPaths = [
-      booking.primary_id_path,
-      booking.secondary_id_path,
-      booking.proof_billing_path,
-      booking.proof_payment_path,
-    ].filter(Boolean) as string[];
-
-    for (const docPath of docPaths) {
-      await removeFile(supabase, BUCKETS.bookingUploads, docPath);
-    }
-  } catch (err) {
-    console.error("[deleteBookingAction] Storage cleanup error:", err);
-  }
+  // 2. Snapshot photo filenames before cascading delete, then hard delete row first
+  const { data: photos } = await supabase
+    .from("booking_photos")
+    .select("file_name")
+    .eq("booking_id", bookingId);
 
   // 3. Hard delete row from bookings table (cascades to payments, photos, remarks)
   const { error: deleteErr } = await supabase
@@ -2081,11 +2162,40 @@ export async function deleteBookingAction(formData: FormData) {
     }
   }
 
-  // 5. Revalidate cache
-  refreshBookingViews(bookingId);
-  revalidatePath("/admin/analytics");
-  revalidatePath("/admin/expenses");
-  revalidatePath("/admin/calendar");
+  // 5. Cleanup storage photos & verification uploads asynchronously after row deletion succeeds
+  after(async () => {
+    try {
+      const removals: Promise<unknown>[] = [];
+      if (photos && photos.length > 0) {
+        for (const p of photos) {
+          if (p.file_name) {
+            removals.push(removeFile(supabase, BUCKETS.bookingPhotos, bookingPhotoKey(p.file_name)));
+          }
+        }
+      }
+      const docPaths = [
+        booking.primary_id_path,
+        booking.secondary_id_path,
+        booking.proof_billing_path,
+        booking.proof_payment_path,
+      ].filter(Boolean) as string[];
+      for (const docPath of docPaths) {
+        removals.push(removeFile(supabase, BUCKETS.bookingUploads, docPath));
+      }
+      if (removals.length > 0) {
+        await Promise.allSettled(removals);
+      }
+    } catch (err) {
+      console.error("[deleteBookingAction] Storage cleanup error:", err);
+    }
+  });
+
+  // 6. Revalidate cache
+  refreshBookingViews({
+    bookingType: booking.booking_type === "manual" ? "manual" : "online",
+    includeAvailability: true,
+    includeFinancials: true,
+  });
 
   const destination =
     redirectTo === "/shared/booking_details" || redirectTo.startsWith("/shared/booking_details")
@@ -2192,10 +2302,12 @@ export async function payRemainingBalanceAction(formData: FormData) {
     remark: remarkText,
   });
 
-  const contact = await bookingContact(bookingId);
-  if (contact.email) {
-    after(async () => {
-      try {
+  const dbForAfter = getAdminClient() ?? supabase;
+  const dashboardUrl = `${resolveAppUrl()}/user/mybookings`;
+  after(async () => {
+    try {
+      const contact = await bookingContact(bookingId, dbForAfter);
+      if (contact.email) {
         await queueEmail({
           type: "payment_received",
           email: contact.email,
@@ -2207,16 +2319,20 @@ export async function payRemainingBalanceAction(formData: FormData) {
             referenceNumber: reference || null,
             remainingBalance: newBalance,
             notes: notes || null,
-            dashboardUrl: `${resolveAppUrl()}/user/mybookings`,
+            dashboardUrl,
           },
         });
-      } catch (err) {
-        console.error("[payRemainingBalanceAction] payment_received email error:", err);
       }
-    });
-  }
+    } catch (err) {
+      console.error("[payRemainingBalanceAction] payment_received email error:", err);
+    }
+  });
 
-  refreshBookingViews(bookingId);
+  refreshBookingViews({
+    bookingType: "all",
+    includeAvailability: false,
+    includeFinancials: true,
+  });
   flashRedirect(
     back,
     "success",
@@ -2281,11 +2397,27 @@ export async function updateBookingFeesAction(
 
   const { data: bookingData, error: fetchErr } = await db
     .from("bookings")
-    .select("*")
+    .select(
+      "id, branch_id, total_price, carwash_fee, delivery_fee, pickup_fee, fuel_charge, driver_fee, damage_fee",
+    )
     .eq("id", bookingId)
     .maybeSingle();
 
   if (fetchErr || !bookingData) {
+    if (fetchErr) {
+      const missingCol =
+        fetchErr.code === "PGRST204" ||
+        fetchErr.code === "42703" ||
+        /could not find .* column|column .* does not exist/i.test(
+          fetchErr.message ?? "",
+        );
+      if (missingCol) {
+        return {
+          error:
+            "Additional fee columns are not yet in the database. Please ask an admin to apply migration 20260101002900_booking_additional_fees.sql.",
+        };
+      }
+    }
     return {
       error: fetchErr
         ? `Failed to load booking: ${fetchErr.message}`
@@ -2367,8 +2499,15 @@ export async function updateBookingFeesAction(
     return { error: `Failed to save additional fees: ${updateErr.message}` };
   }
 
-  refreshBookingViews(bookingId);
+  revalidatePath("/shared/booking_details");
+  revalidatePath("/admin/bookings_online");
+  revalidatePath("/admin/bookings_manual");
+  revalidatePath("/staff/bookings");
+  revalidatePath("/staff/bookings_manual");
+  revalidatePath("/admin/settlements");
+  revalidatePath("/staff/staff_settlements");
   revalidatePath("/admin/financials");
+  revalidatePath("/user/mybookings");
 
   return { success: "Additional fees saved and payment breakdown updated." };
 }
@@ -2403,15 +2542,46 @@ export async function createBookingAction(formData: FormData) {
     flashRedirect(back, "error", "Invalid request.");
   }
 
+  if (formData.has("agree_terms") && str(formData, "agree_terms") !== "1") {
+    flashRedirect(
+      back,
+      "error",
+      "Please confirm the Customer Agreement and Terms & Conditions before submitting your booking.",
+    );
+  }
+
+  const hours =
+    (wallClockTimestamp(endDate, returnTime) -
+      wallClockTimestamp(startDate, pickupTime)) /
+    3_600_000;
+
+  if (hours <= 0) {
+    flashRedirect(
+      back,
+      "error",
+      "Return date and time must be later than the pick-up date and time.",
+    );
+  }
+
   const effectiveUserId = session.userId;
 
-  const { data: userStatusRow } = await db
-    .from("users")
-    .select(
-      "name, email, account_status, id_verified, primary_id_url, secondary_id_url, proof_of_billing_url",
-    )
-    .eq("id", session.userId)
-    .maybeSingle();
+  const [{ data: userStatusRow }, car, overlap] = await Promise.all([
+    db
+      .from("users")
+      .select(
+        "name, email, account_status, id_verified, primary_id_url, secondary_id_url, proof_of_billing_url",
+      )
+      .eq("id", session.userId)
+      .maybeSingle(),
+    carPricing(carId),
+    hasOverlap({
+      carId,
+      start: startDate,
+      end: endDate,
+      pickupTime,
+      returnTime,
+    }),
+  ]);
 
   const uStatus = userStatusRow as {
     name?: string | null;
@@ -2438,37 +2608,8 @@ export async function createBookingAction(formData: FormData) {
     );
   }
 
-  if (formData.has("agree_terms") && str(formData, "agree_terms") !== "1") {
-    flashRedirect(
-      back,
-      "error",
-      "Please confirm the Customer Agreement and Terms & Conditions before submitting your booking.",
-    );
-  }
-
-  const hours =
-    (wallClockTimestamp(endDate, returnTime) -
-      wallClockTimestamp(startDate, pickupTime)) /
-    3_600_000;
-
-  if (hours <= 0) {
-    flashRedirect(
-      back,
-      "error",
-      "Return date and time must be later than the pick-up date and time.",
-    );
-  }
-
-  const car = await carPricing(carId);
   if (!car) flashRedirect(back, "error", "Vehicle not found.");
 
-  const overlap = await hasOverlap({
-    carId,
-    start: startDate,
-    end: endDate,
-    pickupTime,
-    returnTime,
-  });
   if (overlap) {
     flashRedirect(
       back,
@@ -2499,25 +2640,32 @@ export async function createBookingAction(formData: FormData) {
   };
 
   // Approved customers do not re-upload IDs or Proof of Billing; reuse verified profile documents.
+  const [uploadedPrimary, uploadedSecondary, uploadedBilling, proofPayment] =
+    await Promise.all([
+      upload("primary_id", "primary"),
+      upload("secondary_id", "secondary"),
+      upload("proof_of_billing", "billing"),
+      upload("proof_of_payment", "payment"),
+    ]);
+
   const primaryId =
-    (await upload("primary_id", "primary")) ||
+    uploadedPrimary ||
     str(formData, "existing_primary_id") ||
     uStatus?.primary_id_url ||
     "";
 
   const secondaryId =
-    (await upload("secondary_id", "secondary")) ||
+    uploadedSecondary ||
     str(formData, "existing_secondary_id") ||
     uStatus?.secondary_id_url ||
     "";
 
   const proofBilling =
-    (await upload("proof_of_billing", "billing")) ||
+    uploadedBilling ||
     str(formData, "existing_proof_of_billing") ||
     uStatus?.proof_of_billing_url ||
     "";
 
-  const proofPayment = await upload("proof_of_payment", "payment");
   if (!proofPayment) {
     flashRedirect(
       back,
@@ -2604,73 +2752,73 @@ export async function createBookingAction(formData: FormData) {
 
   const bookingId = (insertedBooking as { id: number } | null)?.id ?? 0;
 
-  // Send automated "Booking Submitted (Pending Verification)" email & Admin alert
-  try {
-    const carName = `${car.brand ?? ""} ${car.model ?? ""}`.trim() || "Vehicle";
-    const customerEmail = uStatus?.email || session.email || null;
-    const customerName = uStatus?.name || session.name || "Customer";
+  // Send automated "Booking Submitted (Pending Verification)" email & Admin/Operator alerts in background
+  const carName = `${car.brand ?? ""} ${car.model ?? ""}`.trim() || "Vehicle";
+  const customerEmail = uStatus?.email || session.email || null;
+  const customerName = uStatus?.name || session.name || "Customer";
+  const adminEmail = adminInbox();
+  const adminUrl = `${resolveAppUrl()}/admin/bookings_online`;
 
-    if (customerEmail) {
-      await queueEmail({
-        type: "booking_pending_verification",
-        email: customerEmail,
-        data: {
-          name: customerName,
-          bookingId,
-          carName,
-          startDate,
-          endDate,
-          totalAmount: totalPrice,
-        },
-      });
+  after(async () => {
+    try {
+      await Promise.allSettled([
+        customerEmail
+          ? queueEmail({
+              type: "booking_pending_verification",
+              email: customerEmail,
+              data: {
+                name: customerName,
+                bookingId,
+                carName,
+                startDate,
+                endDate,
+                totalAmount: totalPrice,
+              },
+            })
+          : Promise.resolve(),
+        adminEmail
+          ? queueEmail({
+              type: "booking_admin_notification",
+              email: adminEmail,
+              data: {
+                bookingId,
+                customerName,
+                customerEmail,
+                customerPhone: null,
+                carName,
+                startDate,
+                endDate,
+                bookingType: "online",
+                totalPrice,
+                adminUrl,
+              },
+            })
+          : Promise.resolve(),
+        bookingId
+          ? notifyCarOperatorOfBookingEvent({
+              bookingId,
+              carId,
+              stage: "booked",
+              customerName,
+              pickupDate: startDate,
+              pickupTime,
+              returnDate: endDate,
+              returnTime,
+              fulfillmentType: fulfillment,
+              supabase: db,
+            })
+          : Promise.resolve(),
+      ]);
+    } catch (err) {
+      console.error("[createBookingAction] Failed to enqueue booking notifications:", err);
     }
+  });
 
-    const adminEmail = adminInbox();
-    if (adminEmail) {
-      await queueEmail({
-        type: "booking_admin_notification",
-        email: adminEmail,
-        data: {
-          bookingId,
-          customerName,
-          customerEmail,
-          customerPhone: null,
-          carName,
-          startDate,
-          endDate,
-          bookingType: "online",
-          totalPrice,
-          adminUrl: `${resolveAppUrl()}/admin/bookings_online`,
-        },
-      });
-    }
-
-    if (bookingId) {
-      await notifyCarOperatorOfBookingEvent({
-        bookingId,
-        carId,
-        stage: "booked",
-        customerName,
-        pickupDate: startDate,
-        pickupTime,
-        returnDate: endDate,
-        returnTime,
-        fulfillmentType: fulfillment,
-        supabase: db,
-      });
-    }
-  } catch (err) {
-    console.error("[createBookingAction] Failed to enqueue booking notifications:", err);
-  }
-
-  revalidatePath("/user/mybookings");
-  revalidatePath("/user/dashboard");
-  revalidatePath("/user/cars");
-  revalidatePath("/admin/bookings_online");
-  revalidatePath("/staff/bookings");
-  revalidatePath("/shared/calendar");
-  revalidatePath("/availability");
-  revalidatePath("/");
+  refreshBookingViews({
+    bookingType: "online",
+    includeAvailability: true,
+    includeDetails: false,
+  });
 
   flashRedirect(
     "/user/mybookings",

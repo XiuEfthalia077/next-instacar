@@ -122,7 +122,9 @@ export default async function AdminUsersPage({
     let query = supabase
       .from("users")
       .select(
-        headOnly ? "id" : "*, branches!users_branch_id_fkey ( id, name )",
+        headOnly
+          ? "id"
+          : "id, name, email, phone, role, branch_id, created_at, is_verified, id_verified, account_status, account_verification_remarks, primary_id_url, secondary_id_url, proof_of_billing_url, branches!users_branch_id_fkey ( id, name )",
         headOnly ? { count: "exact", head: true } : { count: "exact" },
       )
       .eq("role", "user")
@@ -167,7 +169,9 @@ export default async function AdminUsersPage({
 
     const { data: revRows } = await db
       .from("user_document_revisions")
-      .select("*")
+      .select(
+        "id, user_id, doc_type, version, file_path, file_name, status, admin_remarks, is_current, reviewed_by, reviewed_at, uploaded_at",
+      )
       .in("user_id", customerIds)
       .order("version", { ascending: false });
 

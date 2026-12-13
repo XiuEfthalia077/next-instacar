@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import type { ActionState } from "@/lib/action-state";
 import { getSupabase, requireRole, VIEW_BRANCH_COOKIE } from "@/lib/auth";
@@ -405,21 +406,29 @@ export async function signUpAction(
       };
       const revisionRows: Array<Record<string, unknown>> = [];
 
-      for (const item of docUploads) {
-        const cleanName = buildFileName(item.docType, item.fileObj);
-        const up = await uploadFile(db, {
-          bucket: BUCKETS.userDocuments,
-          folder,
-          fileName: cleanName,
-          file: item.fileObj,
-        });
-        if (!up.ok) {
-          const admin = getAdminClient();
-          if (admin) {
-            await admin.auth.admin.deleteUser(authUserId);
-          }
-          return { error: `Document upload failed: ${up.error}` };
+      const uploadResults = await Promise.all(
+        docUploads.map(async (item) => {
+          const cleanName = buildFileName(item.docType, item.fileObj);
+          const up = await uploadFile(db, {
+            bucket: BUCKETS.userDocuments,
+            folder,
+            fileName: cleanName,
+            file: item.fileObj,
+          });
+          return { item, cleanName, up };
+        }),
+      );
+
+      const failedUpload = uploadResults.find((r) => !r.up.ok);
+      if (failedUpload && !failedUpload.up.ok) {
+        const admin = getAdminClient();
+        if (admin) {
+          await admin.auth.admin.deleteUser(authUserId);
         }
+        return { error: `Document upload failed: ${failedUpload.up.error}` };
+      }
+
+      for (const { item, cleanName } of uploadResults) {
         const fullPath = `${folder}/${cleanName}`;
         userDocUpdates[item.col] = fullPath;
         revisionRows.push({
@@ -450,51 +459,54 @@ export async function signUpAction(
     return { error: "Failed to upload verification documents. Please try again." };
   }
 
-  // Record urgent admin/staff verification notification (graceful if notifications migration is not yet applied)
-  try {
-    const db = getAdminClient() ?? supabase;
-    const { error: notifError } = await db.from("notifications").insert({
-      type: "account_verification",
-      priority: "urgent",
-      title: "New Customer Verification",
-      message: `${name} (${email}) registered and uploaded verification documents.`,
-      target_url: "/admin/users",
-      user_id: createdProfileId,
-      customer_name: name,
-      customer_email: email,
-      target_roles: ["admin", "staff"],
-      is_read: false,
-      metadata: {
+  const bgDb = getAdminClient() ?? supabase;
+  const loginUrl = `${resolveAppUrl()}/login`;
+  after(async () => {
+    // Record urgent admin/staff verification notification (graceful if notifications migration is not yet applied)
+    try {
+      const { error: notifError } = await bgDb.from("notifications").insert({
         type: "account_verification",
         priority: "urgent",
+        title: "New Customer Verification",
+        message: `${name} (${email}) registered and uploaded verification documents.`,
+        target_url: "/admin/users",
+        user_id: createdProfileId,
         customer_name: name,
         customer_email: email,
-        user_id: createdProfileId,
-        target: "/admin/users",
-        account_status: "PENDING_VERIFICATION",
-      },
-    });
-    if (notifError) {
-      console.warn("[signUpAction] Notifications table insert skipped:", notifError.message);
+        target_roles: ["admin", "staff"],
+        is_read: false,
+        metadata: {
+          type: "account_verification",
+          priority: "urgent",
+          customer_name: name,
+          customer_email: email,
+          user_id: createdProfileId,
+          target: "/admin/users",
+          account_status: "PENDING_VERIFICATION",
+        },
+      });
+      if (notifError) {
+        console.warn("[signUpAction] Notifications table insert skipped:", notifError.message);
+      }
+    } catch (notifErr) {
+      console.warn("[signUpAction] Failed to record admin notification:", notifErr);
     }
-  } catch (notifErr) {
-    console.warn("[signUpAction] Failed to record admin notification:", notifErr);
-  }
 
-  // Feature A: Queue background welcome email via Upstash QStash
-  try {
-    await queueEmail({
-      type: "welcome",
-      email,
-      data: {
-        name,
-        loginUrl: `${resolveAppUrl()}/login`,
-      },
-    });
-  } catch (err) {
-    // Graceful error handling: user registration must never fail if email queuing fails
-    console.error("[signUpAction] Failed to enqueue welcome email:", err);
-  }
+    // Feature A: Queue background welcome email via Upstash QStash
+    try {
+      await queueEmail({
+        type: "welcome",
+        email,
+        data: {
+          name,
+          loginUrl,
+        },
+      });
+    } catch (err) {
+      // Graceful error handling: user registration must never fail if email queuing fails
+      console.error("[signUpAction] Failed to enqueue welcome email:", err);
+    }
+  });
 
   // Never keep an unverified email logged in after registration
   if (data.session && !data.user?.email_confirmed_at) {
@@ -567,17 +579,22 @@ export async function resetPasswordAction(
 }
 
 /**
- * Admin branch switcher — mirrors
- * car-rental/pages/admin/process/switch_branch.php
+ * Admin branch switcher — sets `instacar_view_branch` without redirecting away
+ * from the active page so client callers can refresh in-place.
  */
-export async function switchBranchAction(formData: FormData): Promise<void> {
+export async function switchBranchAction(
+  input: FormData | string | number,
+): Promise<{ ok: boolean; viewBranch: number | "all" }> {
   const session = await requireRole("admin");
 
-  const raw = String(formData.get("branch") ?? "all");
-  const branch = raw === "all" ? "all" : Number(raw);
+  const raw =
+    input instanceof FormData
+      ? String(input.get("branch") ?? "all")
+      : String(input ?? "all");
+  const branch: number | "all" = raw === "all" ? "all" : Number(raw);
 
-  if (branch !== "all" && !Number.isInteger(branch)) {
-    redirect(ROLE_HOME[session.role]);
+  if (branch !== "all" && (!Number.isInteger(branch) || branch <= 0)) {
+    return { ok: false, viewBranch: session.viewBranch };
   }
 
   const store = await cookies();
@@ -590,7 +607,14 @@ export async function switchBranchAction(formData: FormData): Promise<void> {
     maxAge: 60 * 60 * 24 * 30,
   });
 
-  redirect("/admin/dashboard");
+  if (input instanceof FormData) {
+    const redirectTo = safeNext(String(input.get("redirect_to") ?? ""));
+    if (redirectTo) {
+      redirect(redirectTo);
+    }
+  }
+
+  return { ok: true, viewBranch: branch };
 }
 
 /**

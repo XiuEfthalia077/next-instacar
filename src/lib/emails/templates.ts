@@ -158,6 +158,33 @@ const CALLOUT_STYLES: Record<
   },
 };
 
+const BRAND_PIN_PATH =
+  "M 25.5 55 C 18.5 45 6.5 34 6.5 23 A 19 19 0 1 1 44.5 23 C 44.5 34 32.5 45 25.5 55 Z";
+
+const BRAND_WORDMARK_PATHS = [
+  "M 20 61 H 31 Q 33 61 33 63 V 112 Q 33 114 31 114 H 20 Q 18 114 18 112 V 63 Q 18 61 20 61 Z",
+  "M 50 61 H 63 V 114 H 50 Q 48 114 48 112 V 63 Q 48 61 50 61 Z",
+  "M 65.5 61 H 83 C 94 61 101 68 101 79 V 112 Q 101 114 99 114 H 88 Q 86 114 86 112 V 81 C 86 76.5 83 74.5 77.5 74.5 H 65.5 Z",
+  "M 166 61 H 133 C 121 61 115 67 115 77.5 C 115 88 121 94 133 94 H 149 C 152.5 94 154 95.5 154 97.75 C 154 100 152.5 101.5 149 101.5 H 117 V 114 H 150 C 162 114 168 108 168 97.5 C 168 87 162 81 150 81 H 134 C 130.5 81 129 79.5 129 77.25 C 129 75 130.5 73.5 134 73.5 H 166 Z",
+  "M 191 45 H 202 Q 204 45 204 47 V 61 H 218 Q 220 61 220 63 V 72 Q 220 74 218 74 H 204 V 95 C 204 99.5 206.5 101 212 101 H 218 Q 220 101 220 103 V 112 Q 220 114 218 114 H 206 C 194.5 114 189 107.5 189 96 V 74 H 183 Q 181 74 181 72 V 63 Q 181 61 183 61 H 189 V 47 Q 189 45 191 45 Z",
+  "M 268.5 61 H 250 C 238 61 232 68 232 80 V 95 C 232 107 238 114 250 114 H 268.5 V 100.5 H 253 C 248.5 100.5 247 98 247 93.5 V 81.5 C 247 77 248.5 74.5 253 74.5 H 268.5 Z",
+  "M 271 61 H 284 Q 286 61 286 63 V 112 Q 286 114 284 114 H 271 Z",
+  "M 355 37 H 324 C 308 37 301 44 301 60 V 91 C 301 107 308 114 324 114 H 355 Q 357 114 357 112 V 102 Q 357 100 355 100 H 326 C 319.5 100 316.5 97 316.5 90 V 61 C 316.5 54 319.5 51 326 51 H 355 Q 357 51 357 49 V 39 Q 357 37 355 37 Z",
+  "M 407.5 61 H 389 C 377 61 371 68 371 80 V 95 C 371 107 377 114 389 114 H 407.5 V 100.5 H 392 C 387.5 100.5 386 98 386 93.5 V 81.5 C 386 77 387.5 74.5 392 74.5 H 407.5 Z",
+  "M 410 61 H 423 Q 425 61 425 63 V 112 Q 425 114 423 114 H 410 Z",
+  "M 441 61 H 454 V 114 H 441 Q 439 114 439 112 V 63 Q 439 61 441 61 Z",
+  "M 456.5 61 H 464.5 C 472 61 476 65.5 476 74 V 80 Q 476 82 474 82 H 463 Q 461 82 461 80 V 76.5 C 461 75 460 74.5 458 74.5 H 456.5 Z",
+];
+
+const EMAIL_BRAND_LOGO_SVG = `<svg width="176" height="56" viewBox="0 0 482 152" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="InstaCar Car Rental Services" style="display: block; width: 176px; height: 56px; max-width: 100%; margin: 0 auto; border: 0;">
+  <path d="${BRAND_PIN_PATH}" fill="#DCE324" />
+  <circle class="ic-email-pin-dot" cx="25.5" cy="23" r="8" fill="#050505" />
+  <g class="ic-email-logo-fg" fill="#050505">
+    ${BRAND_WORDMARK_PATHS.map((d) => `<path d="${d}" />`).join("\n    ")}
+  </g>
+  <text class="ic-email-logo-fg" x="18" y="146" textLength="458" lengthAdjust="spacing" font-size="25" font-weight="700" font-family="Poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" fill="#050505">Car Rental Services</text>
+</svg>`;
+
 export interface InstaCarEmailLayoutOptions {
   heading: string;
   subheading?: string;
@@ -204,6 +231,12 @@ export function buildInstaCarEmailLayout({
       mso-table-lspace: 0pt;
       mso-table-rspace: 0pt;
     }
+    .ic-email-logo-fg {
+      fill: #050505;
+    }
+    .ic-email-pin-dot {
+      fill: #050505;
+    }
     @media only screen and (max-width: 620px) {
       .ic-outer-cell {
         padding: 16px 10px !important;
@@ -230,10 +263,20 @@ export function buildInstaCarEmailLayout({
         border-color: #1F2937 !important;
       }
       .ic-header-cell {
-        background-color: #FACC15 !important;
+        background-color: #0B0F19 !important;
+        border-bottom-color: #DCE324 !important;
       }
-      .ic-header-eyebrow, .ic-header-title, .ic-header-sub {
-        color: #0F172A !important;
+      .ic-email-logo-fg {
+        fill: #FFFFFF !important;
+      }
+      .ic-email-pin-dot {
+        fill: #0B0F19 !important;
+      }
+      .ic-header-title {
+        color: #F8FAFC !important;
+      }
+      .ic-header-sub {
+        color: #94A3B8 !important;
       }
       .ic-heading, .ic-value {
         color: #F8FAFC !important;
@@ -346,8 +389,11 @@ export function buildInstaCarEmailLayout({
     /* Outlook Web / Mobile Dark Mode ([data-ogsc] text, [data-ogsb] background) */
     [data-ogsb] .ic-outer, [data-ogsb] .ic-outer-cell { background-color: #0B0F19 !important; }
     [data-ogsb] .ic-card { background-color: #111827 !important; border-color: #1F2937 !important; }
-    [data-ogsb] .ic-header-cell { background-color: #FACC15 !important; }
-    [data-ogsc] .ic-header-eyebrow, [data-ogsc] .ic-header-title, [data-ogsc] .ic-header-sub { color: #0F172A !important; }
+    [data-ogsb] .ic-header-cell { background-color: #0B0F19 !important; border-bottom-color: #DCE324 !important; }
+    [data-ogsc] .ic-email-logo-fg, [data-ogsb] .ic-email-logo-fg { fill: #FFFFFF !important; }
+    [data-ogsc] .ic-email-pin-dot, [data-ogsb] .ic-email-pin-dot { fill: #0B0F19 !important; }
+    [data-ogsc] .ic-header-title { color: #F8FAFC !important; }
+    [data-ogsc] .ic-header-sub { color: #94A3B8 !important; }
     [data-ogsc] .ic-heading, [data-ogsc] .ic-value { color: #F8FAFC !important; }
     [data-ogsc] .ic-body, [data-ogsc] .ic-text, [data-ogsc] .ic-list li { color: #E2E8F0 !important; }
     [data-ogsc] .ic-muted, [data-ogsc] .ic-label, [data-ogsc] .ic-footer-cell { color: #94A3B8 !important; }
@@ -393,16 +439,21 @@ export function buildInstaCarEmailLayout({
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="ic-card" style="width: 100%; max-width: 600px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; border-collapse: separate; overflow: hidden;">
           <!-- Brand Header -->
           <tr>
-            <td align="center" class="ic-header-cell" style="background-color: #FACC15; padding: 28px 28px; text-align: center;">
-              <p class="ic-header-eyebrow" style="margin: 0 0 6px 0; font-size: 11px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; color: #0F172A;">
-                INSTACAR RENTAL SERVICE
-              </p>
-              <h1 class="ic-header-title" style="margin: 0; font-size: 22px; font-weight: 800; color: #0F172A; letter-spacing: -0.2px; line-height: 1.25;">
+            <td align="center" class="ic-header-cell" style="background-color: #FFFFFF; border-bottom: 3px solid #DCE324; padding: 28px 28px 24px 28px; text-align: center;">
+              <a href="${escapeEmailHtml(SITE_URL)}" target="_blank" aria-label="InstaCar Car Rental Services" style="display: inline-block; margin: 0 auto 14px auto; text-decoration: none; border: 0;">
+                <!--[if !mso]><!-->
+                ${EMAIL_BRAND_LOGO_SVG}
+                <!--<![endif]-->
+                <!--[if mso]>
+                <span style="display: inline-block; font-size: 16px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: #050505;">INSTACAR &middot; CAR RENTAL SERVICES</span>
+                <![endif]-->
+              </a>
+              <h1 class="ic-header-title" style="margin: 0; font-size: 22px; font-weight: 800; color: #050505; letter-spacing: -0.2px; line-height: 1.25;">
                 ${safeHeading}
               </h1>
               ${
                 safeSubheading
-                  ? `<p class="ic-header-sub" style="margin: 8px 0 0 0; font-size: 13px; font-weight: 600; color: #1E293B; line-height: 1.4;">${safeSubheading}</p>`
+                  ? `<p class="ic-header-sub" style="margin: 8px 0 0 0; font-size: 13px; font-weight: 600; color: #475569; line-height: 1.4;">${safeSubheading}</p>`
                   : ""
               }
             </td>

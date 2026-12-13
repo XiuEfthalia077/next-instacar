@@ -102,7 +102,9 @@ export async function getCurrentUser(): Promise<User | null> {
 
     const { data: profile } = await supabase
       .from("users")
-      .select("*")
+      .select(
+        "id, auth_id, google_id, name, email, phone, role, branch_id, created_at, token_expiry, verification_token, is_verified, terms_accepted_at, terms_version, primary_id_url, secondary_id_url, proof_of_billing_url, stripe_customer_id, id_verified, account_status, account_verification_remarks, verified_at",
+      )
       .eq("auth_id", user.id)
       .maybeSingle();
 

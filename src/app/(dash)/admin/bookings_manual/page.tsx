@@ -17,7 +17,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { ManualBookingActions } from "@/components/admin/manual-booking-actions";
-import { ManualBookingDialog } from "@/components/admin/manual-booking-dialog";
+import { ManualBookingDialogTrigger } from "@/components/admin/manual-booking-dialog-trigger";
 import {
   DocumentPreviewButton,
   type BookingDocument,
@@ -623,7 +623,7 @@ export default async function AdminBookingsManualPage({
       <PageHeader
         title="Manual Bookings"
         description="Manage walk-in reservations and offline bookings seamlessly."
-        actions={<ManualBookingDialog customers={customersForDialog} cars={cars} />}
+        actions={<ManualBookingDialogTrigger customers={customersForDialog} cars={cars} />}
       />
 
       <Flash {...flash} />

@@ -8,6 +8,7 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { Badge } from "@/components/ui/badge";
 import {
@@ -31,7 +32,6 @@ import { StatCard } from "@/components/common/stat-card";
 import { StatusBadge } from "@/components/common/status-badge";
 import { OperatorBookingActions } from "@/components/operator/operator-booking-actions";
 import { getSupabase, requireRole } from "@/lib/auth";
-import { operatorCars } from "@/lib/data/cars";
 import { fetchRows, readPage, readPerPage } from "@/lib/data/scope";
 import { formatDate } from "@/lib/datetime";
 import { readFlash, searchParam } from "@/lib/flash";
@@ -116,6 +116,7 @@ export default async function OperatorBookingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await connection();
   const session = await requireRole("operator");
   const params = await searchParams;
   const flash = readFlash(params);
@@ -127,30 +128,25 @@ export default async function OperatorBookingsPage({
   const page = readPage(params.page);
   const perPage = readPerPage(params.perPage, 10);
 
-  const cars = await operatorCars(session);
-  const carIds = cars.map((car) => car.id);
-
   const supabase = await getSupabase();
 
   // Strict RBAC: client PII (guest_name, gmail, phone_number, users.name, users.email, users.phone)
   // and gross rental figures are NOT queried.
-  const bookings = carIds.length
-    ? await fetchRows<OperatorOnlineBooking>(
-        supabase
-          .from("bookings")
-          .select(
-            `
-            id, booking_type, status, start_date, end_date, pickup_time, return_time, created_at,
-            cars!bookings_car_id_fkey ( id, brand, model, plate_number, user_id, operator_10_hours, operator_12_hours, operator_24_hours ),
-            users!bookings_user_id_fkey ( id, id_verified ),
-            booking_payments!booking_payments_booking_id_fkey ( operator_share )
-          `,
-          )
-          .eq("booking_type", "online")
-          .in("car_id", carIds)
-          .order("created_at", { ascending: false }),
+  const bookings = await fetchRows<OperatorOnlineBooking>(
+    supabase
+      .from("bookings")
+      .select(
+        `
+        id, booking_type, status, start_date, end_date, pickup_time, return_time, created_at,
+        cars!bookings_car_id_fkey!inner ( id, brand, model, plate_number, user_id, operator_10_hours, operator_12_hours, operator_24_hours ),
+        users!bookings_user_id_fkey ( id, id_verified ),
+        booking_payments!booking_payments_booking_id_fkey ( operator_share )
+      `,
       )
-    : [];
+      .eq("booking_type", "online")
+      .eq("cars.user_id", session.userId)
+      .order("created_at", { ascending: false }),
+  );
 
   /* ---------------- KPI row (all online bookings) ---------------- */
   const stats = {

@@ -20,7 +20,6 @@ import { PageHeader } from "@/components/common/page-header";
 import { SectionCard } from "@/components/common/section-card";
 import { StatCard } from "@/components/common/stat-card";
 import { getSupabase, requireRole } from "@/lib/auth";
-import { operatorCars, type CarWithOwner } from "@/lib/data/cars";
 import { monthOf, num, yearOf } from "@/lib/data/finance";
 import { fetchCount, fetchRows } from "@/lib/data/scope";
 import { readFlash } from "@/lib/flash";
@@ -45,10 +44,23 @@ const CAR_STATUS_STYLES: Record<string, string> = {
     "border-rose-200 bg-rose-100 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200",
 };
 
+type OperatorDashboardCar = {
+  id: number;
+  brand: string | null;
+  model: string | null;
+  plate_number: string | null;
+  status: string;
+  price_24_hours: number | null;
+};
+
 type OperatorPayment = {
   total_net: number | null;
   owner_balance: number | null;
   created_at: string | null;
+};
+
+type OperatorBookingPaymentJoin = {
+  booking_payments: OperatorPayment | OperatorPayment[] | null;
 };
 
 export const instant = false;
@@ -63,31 +75,39 @@ export default async function OperatorDashboardPage({
   const params = await searchParams;
   const flash = readFlash(params);
 
-  const cars = await operatorCars(session);
-  const carIds = cars.map((car) => car.id);
-
   const supabase = await getSupabase();
 
-  const [payments, totalBookings] = await Promise.all([
-    carIds.length
-      ? fetchRows<OperatorPayment>(
-          supabase
-            .from("booking_payments")
-            .select(
-              "total_net, owner_balance, created_at, bookings!booking_payments_booking_id_fkey(car_id)",
-            )
-            .in("bookings.car_id", carIds),
+  const [cars, bookingPaymentRows, totalBookings] = await Promise.all([
+    fetchRows<OperatorDashboardCar>(
+      supabase
+        .from("cars")
+        .select("id, brand, model, plate_number, status, price_24_hours")
+        .eq("user_id", session.userId)
+        .order("id", { ascending: false }),
+    ),
+    fetchRows<OperatorBookingPaymentJoin>(
+      supabase
+        .from("bookings")
+        .select(
+          "cars!bookings_car_id_fkey!inner(id), booking_payments!booking_payments_booking_id_fkey!inner(total_net, owner_balance, created_at)",
         )
-      : Promise.resolve([] as OperatorPayment[]),
-    carIds.length
-      ? fetchCount(
-          supabase
-            .from("bookings")
-            .select("id", { count: "exact", head: true })
-            .in("car_id", carIds),
-        )
-      : Promise.resolve(0),
+        .eq("cars.user_id", session.userId),
+    ),
+    fetchCount(
+      supabase
+        .from("bookings")
+        .select("id, cars!bookings_car_id_fkey!inner(id)", { count: "exact", head: true })
+        .eq("cars.user_id", session.userId),
+    ),
   ]);
+
+  const payments: OperatorPayment[] = bookingPaymentRows.flatMap((row) =>
+    Array.isArray(row.booking_payments)
+      ? row.booking_payments
+      : row.booking_payments
+        ? [row.booking_payments]
+        : [],
+  );
 
   const nowIso = new Date().toISOString();
   const currentMonth = monthOf(nowIso);
@@ -121,7 +141,7 @@ export default async function OperatorDashboardPage({
     timeZone: "Asia/Manila",
   }).format(new Date());
 
-  const columns: DataTableColumn<CarWithOwner>[] = [
+  const columns: DataTableColumn<OperatorDashboardCar>[] = [
     {
       key: "vehicle",
       header: "Vehicle",

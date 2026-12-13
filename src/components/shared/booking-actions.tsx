@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { CalendarClock, CircleCheck, CircleX, Flag, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -15,9 +16,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { updateBookingStatusAction } from "@/lib/actions/bookings";
-import { EditReservationDialog, type EditableReservation } from "@/components/shared/edit-reservation-dialog";
-import { DeleteBookingDialog } from "@/components/admin/delete-booking-dialog";
+import type { EditableReservation } from "@/components/shared/edit-reservation-dialog";
 import type { BookingDocument } from "@/components/admin/document-preview";
+
+const EditReservationDialog = dynamic(
+  () =>
+    import("@/components/shared/edit-reservation-dialog").then(
+      (mod) => mod.EditReservationDialog,
+    ),
+  { ssr: false },
+);
+
+const DeleteBookingDialog = dynamic(
+  () =>
+    import("@/components/admin/delete-booking-dialog").then(
+      (mod) => mod.DeleteBookingDialog,
+    ),
+  { ssr: false },
+);
 
 type StatusAction = "Confirmed" | "Released" | "Completed" | "Cancelled";
 
@@ -87,6 +103,8 @@ export function BookingActions({
   isAdmin?: boolean;
 }) {
   const [action, setAction] = useState<StatusAction | null>(null);
+  const [editMounted, setEditMounted] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [optimisticStatus, setOptimisticStatus] = useState<StatusAction | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -130,18 +148,30 @@ export function BookingActions({
       })}
 
       {canEdit ? (
-        <EditReservationDialog
-          booking={booking}
-          filter={filter}
-          documents={documents}
-          isAdmin={isAdmin}
-          trigger={
-            <Button type="button" variant="outline" className="w-full gap-2 font-semibold">
-              <CalendarClock className="size-4" />
-              Edit Reservation
-            </Button>
-          }
-        />
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full gap-2 font-semibold"
+            onClick={() => {
+              setEditMounted(true);
+              setEditOpen(true);
+            }}
+          >
+            <CalendarClock className="size-4" />
+            Edit Reservation
+          </Button>
+          {editMounted ? (
+            <EditReservationDialog
+              booking={booking}
+              filter={filter}
+              documents={documents}
+              isAdmin={isAdmin}
+              open={editOpen}
+              onOpenChange={setEditOpen}
+            />
+          ) : null}
+        </>
       ) : null}
 
       {isAdmin ? (
@@ -156,12 +186,14 @@ export function BookingActions({
             Delete Booking
           </Button>
 
-          <DeleteBookingDialog
-            open={deleteOpen}
-            onOpenChange={setDeleteOpen}
-            bookingId={booking.id}
-            redirectTo={booking.booking_type === "manual" ? "/admin/bookings_manual" : "/admin/bookings_online"}
-          />
+          {deleteOpen ? (
+            <DeleteBookingDialog
+              open={deleteOpen}
+              onOpenChange={setDeleteOpen}
+              bookingId={booking.id}
+              redirectTo={booking.booking_type === "manual" ? "/admin/bookings_manual" : "/admin/bookings_online"}
+            />
+          ) : null}
         </>
       ) : null}
 

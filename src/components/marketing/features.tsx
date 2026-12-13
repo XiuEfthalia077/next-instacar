@@ -51,7 +51,7 @@ const SERVICES = [
 export function Features() {
   return (
     <section id="features" className="py-12 md:py-16">
-      <div className="mx-auto w-full max-w-[1320px] px-4">
+      <div className="mx-auto w-full lg:w-[90%] max-w-[1600px] px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="mb-10 text-center">
           <span className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">

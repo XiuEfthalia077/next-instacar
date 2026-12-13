@@ -41,7 +41,7 @@ export function ContactSection() {
 
   return (
     <section id="contact" className="py-12 md:py-16">
-      <div className="mx-auto w-full max-w-[1320px] px-4">
+      <div className="mx-auto w-full lg:w-[90%] max-w-[1600px] px-4 sm:px-6 lg:px-8">
         <div className="grid items-center gap-10 lg:grid-cols-5">
           <div className="lg:col-span-2 space-y-6">
             <div>

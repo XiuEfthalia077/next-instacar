@@ -23,7 +23,7 @@ export function StatsStrip({ stats }: { stats: SiteStats }) {
 
   return (
     <section className="py-8">
-      <div className="mx-auto w-full max-w-[1320px] px-4">
+      <div className="mx-auto w-full lg:w-[90%] max-w-[1600px] px-4 sm:px-6 lg:px-8">
         <div className="grid items-center rounded-3xl border border-border bg-card p-6 shadow-sm md:grid-cols-3 md:p-10">
           <div className="mb-4 text-center md:mb-0">
             <h3 className="text-4xl font-black text-amber-800 dark:text-[#ffcc00] lg:text-5xl">

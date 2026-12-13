@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+
 import { Flash } from "@/components/common/flash";
 import { PageHeader } from "@/components/common/page-header";
 import { ProfileEditor } from "@/components/profile/profile-editor";
@@ -24,10 +26,10 @@ export default async function UserProfilePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await connection();
   const session = await requireRole("user");
   const params = await searchParams;
   const flash = readFlash(params);
-  const user = await getCurrentUser();
   const initialTab =
     searchParam(params, "tab") === "documents"
       ? "documents"
@@ -35,13 +37,18 @@ export default async function UserProfilePage({
         ? "security"
         : "personal";
 
-  // Safely fetch document revision history (gracefully returns [] before migration runs)
+  // Fetch user profile and document revision history in parallel
   const supabase = await getSupabase();
-  const { data: revisionsData } = await supabase
-    .from("user_document_revisions")
-    .select("*")
-    .eq("user_id", session.userId)
-    .order("version", { ascending: false });
+  const [user, { data: revisionsData }] = await Promise.all([
+    getCurrentUser(),
+    supabase
+      .from("user_document_revisions")
+      .select(
+        "id, user_id, doc_type, version, file_path, file_name, status, admin_remarks, is_current, reviewed_by, reviewed_at, uploaded_at",
+      )
+      .eq("user_id", session.userId)
+      .order("version", { ascending: false }),
+  ]);
 
   const documentRevisions = (revisionsData ?? []) as UserDocumentRevision[];
 

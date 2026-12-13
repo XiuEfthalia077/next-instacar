@@ -50,56 +50,60 @@ export function FeaturedCarsCarousel({
   // Review carousel state inside modal
   const [activeReviewIndex, setActiveReviewIndex] = React.useState(0);
 
-  // Auto-scroll & drag-to-scroll state
+  // Drag-to-scroll & scrollbar progress state
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
   const isDraggingRef = React.useRef(false);
   const startXRef = React.useRef(0);
   const scrollLeftRef = React.useRef(0);
   const [isDragging, setIsDragging] = React.useState(false);
-  const [isHovered, setIsHovered] = React.useState(false);
   const [scrollProgress, setScrollProgress] = React.useState(0);
 
-  // Smooth continuous auto-scroll that pauses on hover or drag
+  const handleScroll = React.useCallback(() => {
+    const track = scrollContainerRef.current;
+    if (!track) return;
+    const max = track.scrollWidth - track.clientWidth;
+    setScrollProgress(
+      max > 0 ? Math.min(100, Math.max(0, (track.scrollLeft / max) * 100)) : 0,
+    );
+  }, []);
+
   React.useEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
+    handleScroll();
+    window.addEventListener("resize", handleScroll);
+    return () => window.removeEventListener("resize", handleScroll);
+  }, [handleScroll, cars.length]);
 
-    let animId: number;
-    let lastTime = performance.now();
+  const scrollOneCard = (direction: "left" | "right") => {
+    const track = scrollContainerRef.current;
+    if (!track) return;
 
-    const step = (time: number) => {
-      const delta = Math.min(time - lastTime, 50); // cap delta to prevent jumps
-      lastTime = time;
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    if (maxScroll <= 0) return;
 
-      if (!isHovered && !isDraggingRef.current && el) {
-        // Continuous smooth auto-scroll: ~40px per second
-        el.scrollLeft += (40 * delta) / 1000;
+    const flexRow = track.firstElementChild as HTMLElement | null;
+    const firstCard = flexRow?.firstElementChild as HTMLElement | null;
+    if (!flexRow || !firstCard) return;
 
-        // If reached halfway through the duplicated list, wrap back smoothly
-        if (el.scrollWidth > el.clientWidth && el.scrollLeft >= el.scrollWidth / 2) {
-          el.scrollLeft -= el.scrollWidth / 2;
-        }
+    const secondCard = firstCard.nextElementSibling as HTMLElement | null;
+    const step = secondCard
+      ? secondCard.offsetLeft - firstCard.offsetLeft
+      : firstCard.getBoundingClientRect().width;
+    if (step <= 0) return;
+
+    const threshold = 4;
+    if (direction === "right") {
+      if (track.scrollLeft >= maxScroll - threshold) {
+        track.scrollTo({ left: 0, behavior: "smooth" });
+      } else {
+        track.scrollBy({ left: step, behavior: "smooth" });
       }
-      animId = requestAnimationFrame(step);
-    };
-
-    animId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(animId);
-  }, [isHovered]);
-
-  const handleScroll = () => {
-    if (!scrollContainerRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = scrollContainerRef.current;
-    const max = scrollWidth - clientWidth;
-    if (max > 0) {
-      setScrollProgress(Math.min(100, Math.max(0, (scrollLeft / max) * 100)));
+    } else {
+      if (track.scrollLeft <= threshold) {
+        track.scrollTo({ left: maxScroll, behavior: "smooth" });
+      } else {
+        track.scrollBy({ left: -step, behavior: "smooth" });
+      }
     }
-  };
-
-  const scrollByAmount = (direction: "left" | "right") => {
-    if (!scrollContainerRef.current) return;
-    const delta = direction === "left" ? -340 : 340;
-    scrollContainerRef.current.scrollBy({ left: delta, behavior: "smooth" });
   };
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -147,76 +151,76 @@ export function FeaturedCarsCarousel({
     return list.length > 0 ? list : ["default.png"];
   }, [selectedCar]);
 
-  // Duplicate list to create a seamless infinite marquee animation loop
-  const marqueeCars = React.useMemo(() => {
-    if (cars.length === 0) return [];
-    if (cars.length < 6) return [...cars, ...cars, ...cars];
-    return [...cars, ...cars];
-  }, [cars]);
-
   return (
     <section id="featured-cars" className="scroll-mt-16 py-12 md:py-16 overflow-hidden">
-      <div className="mx-auto w-full max-w-[1320px] px-4 mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <span className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">
-            Continuous Fleet Spotlight
-          </span>
-          <h2 className="mt-1 text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-foreground">
-            Featured <span className="text-amber-800 dark:text-[#ffcc00]">Cars Carousel</span>
-          </h2>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Hover to pause, drag to browse. Click any vehicle to inspect photo galleries, specifications, and client reviews.
-          </p>
+      <div className="w-full lg:w-[90%] max-w-[1600px] mx-auto px-4 sm:px-6">
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <span className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-[#ffcc00]">
+              Featured Fleet
+            </span>
+            <h2 className="mt-1 text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-foreground">
+              Featured <span className="text-amber-800 dark:text-[#ffcc00]">Cars Carousel</span>
+            </h2>
+            <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
+              Use the arrow buttons or scrollbar to browse. Click any vehicle to inspect photo galleries, specifications, and client reviews.
+            </p>
+          </div>
+
+          <Link
+            href="/user/cars"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-800 hover:text-amber-900 dark:text-[#ffcc00] dark:hover:text-[#ffd633] transition-colors shrink-0"
+          >
+            <span>View All Vehicles</span>
+            <ArrowRight className="size-4" />
+          </Link>
         </div>
 
-        <Link
-          href="/user/cars"
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-800 hover:text-amber-900 dark:text-[#ffcc00] dark:hover:text-[#ffd633] transition-colors shrink-0"
+        {/* ── Scroll-Snapped Fleet Carousel Track ── */}
+        <div
+          ref={scrollContainerRef}
+          onMouseLeave={handleMouseUp}
+          onScroll={handleScroll}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          className={cn(
+            "relative w-full overflow-x-auto carousel-scrollbar select-none py-3",
+            isDragging
+              ? "cursor-grabbing scroll-auto snap-none"
+              : "cursor-grab scroll-smooth snap-x snap-mandatory",
+          )}
         >
-          <span>View All Vehicles</span>
-          <ArrowRight className="size-4" />
-        </Link>
-      </div>
+          <div className="flex gap-4 sm:gap-6 w-max">
+            {cars.map((car) => {
+              const photo = car.image_path ? car.image_path.split(",")[0].trim() : "";
+              const image = carImageUrl(photo || "default.png");
+              const brand = car.brand || "Vehicle";
+              const model = car.model || "";
+              const carName = `${brand} ${model}`;
+              const favorited = isFavorite(car.id);
 
-      {/* ── Continuous Auto-Scrolling Marquee (Pauses on Hover & Draggable via Click-and-Drag) ── */}
-      <div
-        ref={scrollContainerRef}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => {
-          setIsHovered(false);
-          handleMouseUp();
-        }}
-        onScroll={handleScroll}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        className={cn(
-          "relative w-full overflow-x-auto carousel-scrollbar select-none py-3 px-4",
-          isDragging ? "cursor-grabbing" : "cursor-grab"
-        )}
-      >
-        <div className="flex gap-4 sm:gap-6 w-max">
-          {marqueeCars.map((car, idx) => {
-            const photo = car.image_path ? car.image_path.split(",")[0].trim() : "";
-            const image = carImageUrl(photo || "default.png");
-            const brand = car.brand || "Vehicle";
-            const model = car.model || "";
-            const carName = `${brand} ${model}`;
-            const favorited = isFavorite(car.id);
+              const openCarModal = () => {
+                if (isDragging) return;
+                setSelectedCar(car);
+                setActivePhotoIndex(0);
+                setActiveReviewIndex(0);
+              };
 
-            return (
-              <div
-                key={`${car.id}-${idx}`}
-                onClick={() => {
-                  if (isDragging) return;
-                  setSelectedCar(car);
-                  setActivePhotoIndex(0);
-                  setActiveReviewIndex(0);
-                }}
-                className="group relative w-[280px] sm:w-[320px] shrink-0 rounded-3xl border border-border bg-card p-3 shadow-md hover:border-[#ffcc00] hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col"
-                role="button"
-                tabIndex={0}
-              >
+              return (
+                <div
+                  key={car.id}
+                  onClick={openCarModal}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openCarModal();
+                    }
+                  }}
+                  className="group relative w-[280px] sm:w-[320px] shrink-0 snap-start rounded-3xl border border-border bg-card p-3 shadow-md hover:border-[#ffcc00] hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col"
+                  role="button"
+                  tabIndex={0}
+                >
                 {/* 16:9 Thumbnail Image */}
                 <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-muted/60">
                   <CarImage src={image} alt={carName} className="size-full object-cover transition-transform duration-500 group-hover:scale-105" />
@@ -293,51 +297,52 @@ export function FeaturedCarsCarousel({
               </div>
             );
           })}
-        </div>
-      </div>
-
-      {/* ── Carousel Horizontal Control & Progress Bar ── */}
-      <div className="mx-auto w-full max-w-[1320px] px-4 mt-3 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => scrollByAmount("left")}
-            className="flex size-9 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-[#ffcc00] hover:text-black hover:border-[#ffcc00] active:scale-95 transition shadow-xs cursor-pointer"
-            aria-label="Scroll left"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollByAmount("right")}
-            className="flex size-9 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-[#ffcc00] hover:text-black hover:border-[#ffcc00] active:scale-95 transition shadow-xs cursor-pointer"
-            aria-label="Scroll right"
-          >
-            <ChevronRight className="size-4" />
-          </button>
-          <span className="text-xs font-semibold text-muted-foreground hidden sm:inline ml-1">
-            Drag or use horizontal scrollbar to browse
-          </span>
+          </div>
         </div>
 
-        {/* Interactive Scrollbar Progress Track */}
-        <div
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const clickX = e.clientX - rect.left;
-            const percent = clickX / rect.width;
-            if (scrollContainerRef.current) {
-              const max = scrollContainerRef.current.scrollWidth - scrollContainerRef.current.clientWidth;
-              scrollContainerRef.current.scrollTo({ left: max * percent, behavior: "smooth" });
-            }
-          }}
-          className="relative flex-1 max-w-xs sm:max-w-md h-2 rounded-full bg-muted/60 cursor-pointer overflow-hidden border border-border/50"
-          title="Click to jump along the fleet carousel"
-        >
+        {/* ── Carousel Horizontal Control & Progress Bar ── */}
+        <div className="mt-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => scrollOneCard("left")}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-[#ffcc00] hover:text-black hover:border-[#ffcc00] active:scale-95 transition shadow-xs cursor-pointer"
+              aria-label="Previous vehicle"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollOneCard("right")}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-[#ffcc00] hover:text-black hover:border-[#ffcc00] active:scale-95 transition shadow-xs cursor-pointer"
+              aria-label="Next vehicle"
+            >
+              <ChevronRight className="size-5" />
+            </button>
+            <span className="text-xs font-semibold text-muted-foreground hidden sm:inline ml-1">
+              Use arrows or scrollbar to browse
+            </span>
+          </div>
+
+          {/* Interactive Scrollbar Progress Track */}
           <div
-            className="h-full bg-[#ffcc00] rounded-full transition-all duration-150"
-            style={{ width: `${Math.max(15, scrollProgress)}%` }}
-          />
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const clickX = e.clientX - rect.left;
+              const percent = clickX / rect.width;
+              if (scrollContainerRef.current) {
+                const max = scrollContainerRef.current.scrollWidth - scrollContainerRef.current.clientWidth;
+                scrollContainerRef.current.scrollTo({ left: max * percent, behavior: "smooth" });
+              }
+            }}
+            className="relative flex-1 max-w-xs sm:max-w-md h-2 rounded-full bg-muted/60 cursor-pointer overflow-hidden border border-border/50"
+            title="Click to jump along the fleet carousel"
+          >
+            <div
+              className="h-full bg-[#ffcc00] rounded-full transition-all duration-150"
+              style={{ width: `${Math.max(15, scrollProgress)}%` }}
+            />
+          </div>
         </div>
       </div>
 

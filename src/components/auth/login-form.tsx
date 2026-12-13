@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 
 import { GoogleButton } from "@/components/auth/google-button";
+import { triggerGarageHeadlights } from "@/components/auth/login-garage-stage";
 import { PasswordField } from "@/components/auth/password-field";
 import { LoadingButton } from "@/components/common/loading-button";
 import { signInAction } from "@/lib/actions/auth";
@@ -64,6 +65,7 @@ export function LoginForm({
           className="auth-form-control h-11 text-xs sm:text-sm"
           placeholder="name@example.com"
           autoComplete="email"
+          onFocus={triggerGarageHeadlights}
           required
         />
       </div>
@@ -80,12 +82,20 @@ export function LoginForm({
             Forgot Password?
           </Link>
         </div>
-        <PasswordField
-          id="login-password"
-          name="password"
-          autoComplete="current-password"
-          className="h-11 text-xs sm:text-sm"
-        />
+        <div
+          onFocusCapture={(e) => {
+            if (e.target instanceof HTMLInputElement) {
+              triggerGarageHeadlights();
+            }
+          }}
+        >
+          <PasswordField
+            id="login-password"
+            name="password"
+            autoComplete="current-password"
+            className="h-11 text-xs sm:text-sm"
+          />
+        </div>
       </div>
 
       {state.error ? (

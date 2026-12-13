@@ -1,4 +1,6 @@
-import { CarFront, ShieldLock } from "lucide-react";
+import { ShieldLock } from "lucide-react";
+
+import { InstaCarLogo } from "@/components/common/instacar-logo";
 
 /**
  * Shared shell of the standalone auth pages.
@@ -30,18 +32,19 @@ export function AuthFrame({
   return (
     <div className={`auth-page ${pageClassName}`}>
       <div className={`${boxClass} text-center`}>
-        {showLogo ? (
+        {showLogo && variant === "forgot" ? (
           <div className="auth-brand-logo">
-            {variant === "forgot" ? (
-              <ShieldLock className="mx-auto h-14 w-14" aria-hidden />
-            ) : (
-              <CarFront className="mx-auto h-14 w-14" aria-hidden />
-            )}
+            <ShieldLock className="mx-auto h-14 w-14" aria-hidden />
           </div>
         ) : null}
 
-        <h1 className="auth-brand-name">
-          Insta<span className="text-yellow">Car</span>
+        <h1 className="auth-brand-name flex justify-center">
+          <InstaCarLogo
+            tone="dark"
+            showTagline={true}
+            className="h-10 w-auto"
+          />
+          <span className="sr-only">InstaCar</span>
         </h1>
 
         {children}

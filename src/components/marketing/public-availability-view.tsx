@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,12 +23,27 @@ import {
   Car,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Money } from "@/components/common/money";
 import { AvailabilityCalendar } from "@/components/common/availability-calendar";
 import { DatePicker } from "@/components/common/date-picker";
 import { TimePicker } from "@/components/common/time-picker";
-import { CarGalleryModal } from "@/components/customer/car-gallery-modal";
-import { RentCarFlowDialog } from "@/components/customer/rent-car-flow-dialog";
+
+const CarGalleryModal = dynamic(
+  () =>
+    import("@/components/customer/car-gallery-modal").then(
+      (mod) => mod.CarGalleryModal,
+    ),
+  { ssr: false },
+);
+
+const RentCarFlowDialog = dynamic(
+  () =>
+    import("@/components/customer/rent-car-flow-dialog").then(
+      (mod) => mod.RentCarFlowDialog,
+    ),
+  { ssr: false },
+);
 import {
   type BlockedTimeRange,
   ExploreHeroBanner,
@@ -275,6 +291,7 @@ export function PublicAvailabilityView({
 
   // Modals state
   const [mobileSheetOpen, setMobileSheetOpen] = React.useState(false);
+  const [bookingMounted, setBookingMounted] = React.useState(false);
   const [bookingDialogOpen, setBookingDialogOpen] = React.useState(false);
   const [galleryCar, setGalleryCar] = React.useState<CarWithOwner | null>(null);
   const [galleryOpen, setGalleryOpen] = React.useState(false);
@@ -336,6 +353,10 @@ export function PublicAvailabilityView({
 
   // Derive vehicle type options with seating capacity from active fleet
   const categoryOptions = React.useMemo(() => deriveVehicleTypeOptions(cars), [cars]);
+  const selectableCategories = React.useMemo(
+    () => categoryOptions.filter((c) => c.value !== "All"),
+    [categoryOptions],
+  );
   const fleetTiles = React.useMemo(() => deriveHeroFleetTiles(cars, true), [cars]);
   const featuredCar = cars.length > 0 ? cars[0] : null;
 
@@ -411,6 +432,7 @@ export function PublicAvailabilityView({
 
   const handleReserveCar = React.useCallback((carId: number) => {
     setSelectedCarId(carId);
+    setBookingMounted(true);
     setBookingDialogOpen(true);
   }, []);
 
@@ -422,12 +444,12 @@ export function PublicAvailabilityView({
   }, []);
 
   // Calendar date range selection callback
-  const handleCalendarRangeSelect = (startDay: string, endDay: string) => {
+  const handleCalendarRangeSelect = React.useCallback((startDay: string, endDay: string) => {
     setDraftPickupDate(startDay);
     setDraftReturnDate(endDay);
     setSearchedStartDate(startDay);
     setSearchedEndDate(endDay);
-  };
+  }, []);
 
   const handleTwoStepSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -567,13 +589,11 @@ export function PublicAvailabilityView({
               className="h-11 w-full rounded-2xl border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none transition-all duration-200 focus:border-[#ffcc00] focus:ring-1 focus:ring-[#ffcc00]/50 dark:bg-[#121417]"
             >
               <option value="All">All Types</option>
-              {categoryOptions
-                .filter((c) => c.value !== "All")
-                .map((cat) => (
-                  <option key={cat.value} value={cat.value}>
-                    {cat.label} ({cat.seatsLabel})
-                  </option>
-                ))}
+              {selectableCategories.map((cat) => (
+                <option key={cat.value} value={cat.value}>
+                  {cat.label} ({cat.seatsLabel})
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -610,75 +630,75 @@ export function PublicAvailabilityView({
             )}
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-            <div className="col-span-1">
-              <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-                Pick-Up Date
-              </label>
-              <DatePicker
-                value={draftPickupDate}
-                onChange={(d) => {
-                  setDraftPickupDate(d);
-                  if (d && (!draftReturnDate || draftReturnDate <= d)) {
-                    setDraftReturnDate(addDays(d, 1));
-                  }
-                }}
-                placeholder="Select pickup date"
-              />
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+              <div>
+                <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                  Pick-Up Date
+                </label>
+                <DatePicker
+                  value={draftPickupDate}
+                  onChange={(d) => {
+                    setDraftPickupDate(d);
+                    if (d && (!draftReturnDate || draftReturnDate <= d)) {
+                      setDraftReturnDate(addDays(d, 1));
+                    }
+                  }}
+                  placeholder="Select pickup date"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                  Pick-Up Time
+                </label>
+                <TimePicker
+                  value={draftPickupTime}
+                  onChange={setDraftPickupTime}
+                  placeholder="Select pickup time"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                  Return Date
+                </label>
+                <DatePicker
+                  value={draftReturnDate}
+                  onChange={setDraftReturnDate}
+                  minDate={draftPickupDate}
+                  placeholder="Select return date"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                  Return Time
+                </label>
+                <TimePicker
+                  value={draftReturnTime}
+                  onChange={setDraftReturnTime}
+                  placeholder="Select return time"
+                />
+              </div>
             </div>
 
-            <div className="col-span-1">
-              <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-                Pick-Up Time
-              </label>
-              <TimePicker
-                value={draftPickupTime}
-                onChange={setDraftPickupTime}
-                placeholder="Select pickup time"
-              />
-            </div>
-
-            <div className="col-span-1">
-              <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-                Return Date
-              </label>
-              <DatePicker
-                value={draftReturnDate}
-                onChange={setDraftReturnDate}
-                minDate={draftPickupDate}
-                placeholder="Select return date"
-              />
-            </div>
-
-            <div className="col-span-1">
-              <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-                Return Time
-              </label>
-              <TimePicker
-                value={draftReturnTime}
-                onChange={setDraftReturnTime}
-                placeholder="Select return time"
-              />
-            </div>
-
-            <div className="col-span-2 lg:col-span-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
               <button
                 type="submit"
                 disabled={Boolean(draftDuration && !draftDuration.valid)}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#ffcc00] px-4 text-xs font-black text-black shadow-md transition-all hover:bg-[#ffd633] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#ffcc00] px-6 text-xs sm:text-sm font-black text-black shadow-md transition-all hover:bg-[#ffd633] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap cursor-pointer"
               >
-                <Search className="size-4 stroke-[2.5]" />
+                <Search className="size-4 shrink-0 stroke-[2.5]" />
                 <span>Search Available Vehicles</span>
               </button>
-            </div>
 
-            <div className="col-span-2 lg:col-span-1">
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition hover:border-[#ffcc00] hover:text-foreground hover:bg-muted/40 shadow-xs cursor-pointer"
+                className="flex min-h-12 sm:w-48 shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-6 text-xs sm:text-sm font-semibold text-muted-foreground transition hover:border-[#ffcc00] hover:text-foreground hover:bg-muted/40 shadow-xs whitespace-nowrap cursor-pointer"
               >
-                <RotateCcw className="size-3.5" />
+                <RotateCcw className="size-3.5 shrink-0" />
                 <span>Reset Filters</span>
               </button>
             </div>
@@ -841,7 +861,10 @@ export function PublicAvailabilityView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => setBookingDialogOpen(true)}
+                    onClick={() => {
+                      setBookingMounted(true);
+                      setBookingDialogOpen(true);
+                    }}
                     className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#ffcc00] px-3 text-xs font-black text-black hover:bg-[#ffd633] transition-all shadow-sm active:scale-95 cursor-pointer"
                   >
                     <CheckCircle2 className="size-3.5" />
@@ -879,17 +902,32 @@ export function PublicAvailabilityView({
               </div>
 
               {/* Instant Booking Modal Dialog */}
-              <RentCarFlowDialog
-                car={selectedCar}
-                blockedRanges={selectedBlockedRanges}
-                open={bookingDialogOpen}
-                onOpenChange={setBookingDialogOpen}
-                isLoggedIn={false}
-                initialStartDate={hasSearchedDates ? searchedStartDate : undefined}
-                initialEndDate={hasSearchedDates ? searchedEndDate : undefined}
-                initialPickupTime={searchedPickupTime || undefined}
-                initialReturnTime={searchedReturnTime || undefined}
-              />
+              <Button
+                type="button"
+                onClick={() => {
+                  setBookingMounted(true);
+                  setBookingDialogOpen(true);
+                }}
+                className="w-full gap-2 rounded-xl bg-[#ffcc00] py-2.5 font-bold text-black transition hover:bg-[#ffd633]"
+              >
+                <CheckCircle2 className="size-4" />
+                Book Now
+              </Button>
+              {bookingMounted ? (
+                <RentCarFlowDialog
+                  key={selectedCar.id}
+                  car={selectedCar}
+                  blockedRanges={selectedBlockedRanges}
+                  open={bookingDialogOpen}
+                  onOpenChange={setBookingDialogOpen}
+                  isLoggedIn={false}
+                  initialStartDate={hasSearchedDates ? searchedStartDate : undefined}
+                  initialEndDate={hasSearchedDates ? searchedEndDate : undefined}
+                  initialPickupTime={searchedPickupTime || undefined}
+                  initialReturnTime={searchedReturnTime || undefined}
+                  trigger={<span className="hidden" aria-hidden="true" />}
+                />
+              ) : null}
             </div>
           ) : (
             <div className="rounded-3xl border border-dashed border-border bg-card p-8 text-center text-muted-foreground">

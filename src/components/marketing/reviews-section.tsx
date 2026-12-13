@@ -118,6 +118,24 @@ export function ReviewsSection({
 }) {
   const reviews = initialReviews && initialReviews.length > 0 ? initialReviews : DEFAULT_REVIEWS;
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [direction, setDirection] = useState<"next" | "prev">("next");
+  const [transitionTick, setTransitionTick] = useState(0);
+  const [animPhase, setAnimPhase] = useState<"start" | "settled">("settled");
+
+  useEffect(() => {
+    if (transitionTick === 0) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setAnimPhase("settled");
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [transitionTick]);
 
   // Dynamically calculate average rating and star breakdown from real reviews
   const { overallScore, totalCountLabel, starDistribution } = useMemo(() => {
@@ -170,10 +188,16 @@ export function ReviewsSection({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const prevReview = () => {
+    setDirection("prev");
+    setAnimPhase("start");
+    setTransitionTick((t) => t + 1);
     setCurrentIndex((prev) => (prev === 0 ? reviews.length - 1 : prev - 1));
   };
 
   const nextReview = () => {
+    setDirection("next");
+    setAnimPhase("start");
+    setTransitionTick((t) => t + 1);
     setCurrentIndex((prev) => (prev === reviews.length - 1 ? 0 : prev + 1));
   };
 
@@ -219,7 +243,7 @@ export function ReviewsSection({
       {/* Background ambient lighting */}
       <div className="pointer-events-none absolute left-1/4 top-1/2 -z-10 size-96 -translate-y-1/2 rounded-full bg-[#ffcc00]/5 blur-3xl" />
 
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="w-full lg:w-[90%] max-w-[1600px] mx-auto px-4 sm:px-6">
         {/* Section Header */}
         <div className="text-center sm:text-left mb-10 sm:mb-12">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#ffcc00]/30 bg-[#ffcc00]/10 px-3 py-1 text-xs font-bold text-amber-800 dark:text-[#ffcc00]">
@@ -303,9 +327,34 @@ export function ReviewsSection({
             </div>
           </div>
 
-          {/* RIGHT: User Reviews Carousel */}
-          <div className="lg:col-span-7">
-            <div className="relative rounded-3xl border border-border bg-card p-7 sm:p-10 shadow-lg min-h-[360px] flex flex-col justify-between">
+          {/* RIGHT: Layered Paper Stack & Sliding Review Card */}
+          <div className="lg:col-span-7 py-2 sm:px-2">
+            <div className="relative">
+              {/* Bottom-most paper sheet */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-3xl border border-border/75 bg-muted/70 dark:bg-[#131313] shadow-sm translate-x-2.5 translate-y-3 rotate-[2deg]"
+              />
+              {/* Middle paper sheet */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-3xl border border-border/90 bg-card/95 dark:bg-[#171717] shadow-md -translate-x-1.5 translate-y-1.5 -rotate-[1.25deg]"
+              />
+
+              {/* Active foreground paper sheet */}
+              <div
+                className={cn(
+                  "relative z-10 rounded-3xl border border-border bg-card p-7 sm:p-10 shadow-lg min-h-[360px] flex flex-col justify-between will-change-transform",
+                  animPhase === "start"
+                    ? cn(
+                        "transition-none opacity-0 motion-safe:-translate-y-1",
+                        direction === "next"
+                          ? "motion-safe:translate-x-7 motion-safe:rotate-[1.5deg]"
+                          : "motion-safe:-translate-x-7 motion-safe:-rotate-[1.5deg]",
+                      )
+                    : "opacity-100 translate-x-0 translate-y-0 rotate-0 transition-all duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:duration-150",
+                )}
+              >
               {/* Quote Mark Decoration */}
               <div className="absolute right-6 top-6 text-6xl font-serif text-muted-foreground/15 select-none pointer-events-none">
                 “
@@ -393,9 +442,9 @@ export function ReviewsSection({
                     type="button"
                     onClick={prevReview}
                     aria-label="Previous review"
-                    className="flex size-9 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:border-[#ffcc00] hover:bg-muted active:scale-95 cursor-pointer shadow-xs"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:border-[#ffcc00] hover:bg-muted active:scale-95 cursor-pointer shadow-xs"
                   >
-                    <ChevronLeft className="size-4" />
+                    <ChevronLeft className="size-5" />
                   </button>
 
                   <div className="px-2 text-xs font-bold text-muted-foreground">
@@ -406,12 +455,13 @@ export function ReviewsSection({
                     type="button"
                     onClick={nextReview}
                     aria-label="Next review"
-                    className="flex size-9 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:border-[#ffcc00] hover:bg-muted active:scale-95 cursor-pointer shadow-xs"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:border-[#ffcc00] hover:bg-muted active:scale-95 cursor-pointer shadow-xs"
                   >
-                    <ChevronRight className="size-4" />
+                    <ChevronRight className="size-5" />
                   </button>
                 </div>
               </div>
+            </div>
             </div>
           </div>
         </div>

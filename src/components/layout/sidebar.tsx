@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, ChevronsLeft, ChevronsRight, LogOut, X } from "lucide-react";
 
+import { InstaCarLogo } from "@/components/common/instacar-logo";
 import { triggerTopLoader } from "@/components/common/top-loader";
 import {
   DropdownMenu,
@@ -190,11 +191,11 @@ export function Sidebar({
           <div className="mb-4 flex flex-col items-center gap-2.5">
             <Link
               href={ROLE_HOME[role] || "/admin/dashboard"}
-              className="flex size-10 items-center justify-center rounded-xl bg-[#FFD700] text-sm font-black tracking-tight text-black shadow-[0_4px_12px_rgba(255,215,0,0.25)] transition-transform hover:scale-105"
+              className="flex size-10 items-center justify-center rounded-xl transition-transform hover:scale-105"
               title={`InstaCar (${role} Portal) — Go to Dashboard`}
               aria-label="InstaCar Dashboard"
             >
-              IC.
+              <InstaCarLogo variant="icon" tone="dark" className="h-9 w-9" />
             </Link>
             <button
               type="button"
@@ -212,13 +213,16 @@ export function Sidebar({
               href={ROLE_HOME[role] || "/admin/dashboard"}
               className="block min-w-0 group"
               title="Go to Dashboard"
+              aria-label={`InstaCar ${role} Portal — Go to Dashboard`}
             >
-              <div className="text-[24px] font-extrabold leading-none tracking-[-0.5px] text-white transition-opacity group-hover:opacity-90">
-                InstaCar
-                <span className="text-[#FFD700]">.</span>
-              </div>
+              <InstaCarLogo
+                variant="full"
+                tone="dark"
+                showTagline={true}
+                className="h-9 w-auto max-w-full transition-opacity group-hover:opacity-90"
+              />
               <small
-                className="mt-1 block text-[10px] font-extrabold uppercase tracking-wide text-[#FFD700]"
+                className="mt-1.5 block text-[10px] font-extrabold uppercase tracking-wide text-[#FFD700]"
               >
                 {role} Portal
               </small>

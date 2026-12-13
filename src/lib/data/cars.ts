@@ -24,7 +24,11 @@ export type CarWithOwner = Car & {
 };
 
 const CAR_SELECT = `
-  *,
+  id, user_id, branch_id, brand, model, type, fuel_type, plate_number, image_path,
+  price_24_hours, status, transmission, capacity, created_at, operator_24_hours,
+  ext_price_1_6, color, price_10_hours, operator_10_hours, price_12_hours,
+  operator_12_hours, ext_price_7_10, ext_price_11_12, ext_price_13_24,
+  monthly_amortization,
   users!cars_user_id_fkey ( id, name, email, role ),
   branches!cars_branch_id_fkey ( id, name )
 `;
@@ -85,11 +89,13 @@ export async function listCars(
     }
   }
 
-  const { rows, count } = await fetchRowsWithCount<CarWithOwner>(
-    query.range((page - 1) * perPage, page * perPage - 1),
-  );
+  const [{ rows, count }, amortizations] = await Promise.all([
+    fetchRowsWithCount<CarWithOwner>(
+      query.range((page - 1) * perPage, page * perPage - 1),
+    ),
+    import("@/lib/data/amortization").then((m) => m.getCarAmortizations()),
+  ]);
 
-  const amortizations = await import("@/lib/data/amortization").then((m) => m.getCarAmortizations());
   const enrichedRows = rows.map((car) => ({
     ...car,
     monthly_amortization: car.monthly_amortization ?? amortizations[car.id] ?? 0,
@@ -102,12 +108,14 @@ export async function listCars(
 export async function getCar(carId: number): Promise<CarWithOwner | null> {
   const supabase = await import("@/lib/auth").then((m) => m.getSupabase());
 
-  const rows = await fetchRows<CarWithOwner>(
-    supabase.from("cars").select(CAR_SELECT).eq("id", carId).limit(1),
-  );
+  const [rows, amortizations] = await Promise.all([
+    fetchRows<CarWithOwner>(
+      supabase.from("cars").select(CAR_SELECT).eq("id", carId).limit(1),
+    ),
+    import("@/lib/data/amortization").then((m) => m.getCarAmortizations()),
+  ]);
 
   if (!rows[0]) return null;
-  const amortizations = await import("@/lib/data/amortization").then((m) => m.getCarAmortizations());
   return {
     ...rows[0],
     monthly_amortization: rows[0].monthly_amortization ?? amortizations[rows[0].id] ?? 0,
@@ -207,21 +215,19 @@ export async function availableCars(
     query = query.eq("branch_id", branchId);
   }
 
-  const cars = await fetchRows<CarWithOwner>(query);
+  const [cars, busy] = await Promise.all([
+    fetchRows<CarWithOwner>(query),
+    fetchRows<{ car_id: number }>(
+      supabase
+        .from("bookings")
+        .select("car_id")
+        .in("status", ["Pending", "Confirmed", "Released"])
+        .lte("start_date", endDate)
+        .gte("end_date", startDate),
+    ),
+  ]);
 
   if (cars.length === 0) return cars;
-
-  const carIds = cars.map((car) => car.id);
-
-  const busy = await fetchRows<{ car_id: number }>(
-    supabase
-      .from("bookings")
-      .select("car_id")
-      .in("car_id", carIds)
-      .in("status", ["Pending", "Confirmed", "Released"])
-      .lte("start_date", endDate)
-      .gte("end_date", startDate),
-  );
 
   const busyIds = new Set(busy.map((row) => row.car_id));
 
@@ -265,7 +271,10 @@ export async function listBranches(activeOnly = false): Promise<CachedBranch[]> 
 
   const supabase = await import("@/lib/auth").then((m) => m.getSupabase());
 
-  let query = supabase.from("branches").select("*").order("name", { ascending: true });
+  let query = supabase
+    .from("branches")
+    .select("id, name, address, phone, is_active, created_at")
+    .order("name", { ascending: true });
 
   if (activeOnly) {
     query = query.eq("is_active", true);
@@ -293,7 +302,7 @@ export async function carSchedules(carId: number) {
   }>(
     supabase
       .from("car_schedules")
-      .select("*")
+      .select("id, car_id, created_by, start_date, end_date, reason, notes, created_at, updated_at")
       .eq("car_id", carId)
       .order("start_date", { ascending: false }),
   );

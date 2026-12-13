@@ -119,31 +119,38 @@ function isPdf(path: string) {
   return path.toLowerCase().endsWith(".pdf");
 }
 
-async function documentsFor(
+async function batchDocumentsFor(
   supabase: Awaited<ReturnType<typeof getSupabase>>,
-  booking: BookingRow,
-): Promise<BookingDocument[]> {
-  const entries = [
-    { key: "primary", label: "ID 1", path: booking.primary_id_path },
-    { key: "secondary", label: "ID 2", path: booking.secondary_id_path },
-    { key: "billing", label: "BILLING", path: booking.proof_billing_path },
-    { key: "payment", label: "PAYMENT", path: booking.proof_payment_path },
-  ].filter((entry) => Boolean(entry.path));
-
-  if (!entries.length) return [];
-
-  const urls = await signedFileUrls(
-    supabase,
-    BUCKETS.bookingUploads,
-    entries.map((entry) => entry.path ?? ""),
+  rows: BookingRow[],
+): Promise<BookingDocument[][]> {
+  const rowEntries = rows.map((booking) =>
+    [
+      { key: "primary", label: "ID 1", path: booking.primary_id_path },
+      { key: "secondary", label: "ID 2", path: booking.secondary_id_path },
+      { key: "billing", label: "BILLING", path: booking.proof_billing_path },
+      { key: "payment", label: "PAYMENT", path: booking.proof_payment_path },
+    ].filter((entry): entry is { key: string; label: string; path: string } =>
+      Boolean(entry.path),
+    ),
   );
 
-  return entries.map((entry, index) => ({
-    key: entry.key,
-    label: entry.label,
-    url: urls[index] ?? "",
-    isPdf: isPdf(entry.path ?? ""),
-  }));
+  const allPaths = rowEntries.flatMap((entries) => entries.map((e) => e.path));
+  if (allPaths.length === 0) return rows.map(() => []);
+
+  const urls = await signedFileUrls(supabase, BUCKETS.bookingUploads, allPaths);
+  let cursor = 0;
+
+  return rowEntries.map((entries) =>
+    entries.map((entry) => {
+      const url = urls[cursor++] ?? "";
+      return {
+        key: entry.key,
+        label: entry.label,
+        url,
+        isPdf: isPdf(entry.path),
+      };
+    }),
+  );
 }
 
 export const instant = false;
@@ -206,8 +213,6 @@ export default async function StaffBookingsPage({
     completed: counts.get("Completed") ?? 0,
   };
 
-  const documents = await Promise.all(rows.map((row) => documentsFor(supabase, row)));
-
   const auditIds = [
     ...new Set(
       rows
@@ -216,11 +221,14 @@ export default async function StaffBookingsPage({
     ),
   ];
 
-  const auditRows = auditIds.length
-    ? await fetchRows<AuditUser>(
-        supabase.from("users").select("id, name, role").in("id", auditIds),
-      )
-    : [];
+  const [documents, auditRows] = await Promise.all([
+    batchDocumentsFor(supabase, rows),
+    auditIds.length
+      ? fetchRows<AuditUser>(
+          supabase.from("users").select("id, name, role").in("id", auditIds),
+        )
+      : Promise.resolve([] as AuditUser[]),
+  ]);
   const auditUsers = new Map(auditRows.map((user) => [user.id, user]));
 
   const queryFor = (overrides: Record<string, string | number | undefined> = {}) => {

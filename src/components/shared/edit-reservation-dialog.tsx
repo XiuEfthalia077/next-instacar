@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Car, ClipboardList, Loader2, Trash2 } from "lucide-react";
 
 import { DeleteBookingDialog } from "@/components/admin/delete-booking-dialog";
@@ -64,14 +64,26 @@ export function EditReservationDialog({
   documents,
   trigger,
   isAdmin = true,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: {
   booking: EditableReservation & { booking_type?: string | null };
   filter: string;
   documents: BookingDocument[];
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
   isAdmin?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setInternalOpen(next);
+      controlledOnOpenChange?.(next);
+    },
+    [controlledOnOpenChange],
+  );
   const [carId, setCarId] = useState(booking.car_id ? String(booking.car_id) : "");
   const [totalPrice, setTotalPrice] = useState<string>(
     booking.total_price != null ? String(booking.total_price) : "0",
@@ -105,7 +117,7 @@ export function EditReservationDialog({
       window.removeEventListener("popstate", handleClose);
       window.removeEventListener("instacar:close-modals", handleClose);
     };
-  }, []);
+  }, [setOpen]);
 
   // Fetch 100% available vehicles when dates/times change (Task 2)
   useEffect(() => {
@@ -199,7 +211,7 @@ export function EditReservationDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
       <DialogContent className="max-h-[92vh] overflow-y-auto rounded-2xl p-6 sm:p-8 w-[95vw] sm:max-w-2xl">
         <DialogHeader className="border-b border-border/70 pb-3 pr-8">
           <DialogTitle className="flex items-center gap-2 text-lg font-bold">

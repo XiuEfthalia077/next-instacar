@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Camera,
   CheckCircle2,
@@ -13,11 +14,23 @@ import {
 } from "lucide-react";
 
 import { Money } from "@/components/common/money";
-import { CarGalleryModal } from "@/components/customer/car-gallery-modal";
-import {
-  type BlockedRange,
-  RentCarFlowDialog,
-} from "@/components/customer/rent-car-flow-dialog";
+import type { BlockedRange } from "@/components/customer/rent-car-flow-dialog";
+
+const CarGalleryModal = dynamic(
+  () =>
+    import("@/components/customer/car-gallery-modal").then(
+      (mod) => mod.CarGalleryModal,
+    ),
+  { ssr: false },
+);
+
+const RentCarFlowDialog = dynamic(
+  () =>
+    import("@/components/customer/rent-car-flow-dialog").then(
+      (mod) => mod.RentCarFlowDialog,
+    ),
+  { ssr: false },
+);
 import { useFavorites } from "@/lib/hooks/use-favorites";
 import type { CarWithOwner } from "@/lib/data/cars";
 import { carImageUrls } from "@/lib/storage";
@@ -46,6 +59,7 @@ export function UserCarCard({
   initialReturnTime,
 }: UserCarCardProps) {
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [bookingMounted, setBookingMounted] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
 
@@ -53,7 +67,7 @@ export function UserCarCard({
   const favorited = isFavorite(car.id);
 
   const carName = [car.brand, car.model].filter(Boolean).join(" ") || "Vehicle";
-  const photos = carImageUrls(car.image_path);
+  const photos = useMemo(() => carImageUrls(car.image_path), [car.image_path]);
   const currentPhoto =
     photos[activePhotoIdx]?.url || photos[0]?.url || "/images/cars/default.png";
 
@@ -260,41 +274,50 @@ export function UserCarCard({
               <span>{photos.length} Photos</span>
             </button>
 
-            <RentCarFlowDialog
-              car={car}
-              agreementHtml={agreementHtml}
-              blockedRanges={blockedRanges}
-              open={bookingOpen}
-              onOpenChange={setBookingOpen}
-              isLoggedIn={true}
-              initialStartDate={initialStartDate}
-              initialEndDate={initialEndDate}
-              initialPickupTime={initialPickupTime}
-              initialReturnTime={initialReturnTime}
-              trigger={
-                <button
-                  type="button"
-                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-[#ffcc00] px-3 py-2.5 text-xs font-black text-black shadow-md transition-all hover:bg-[#ffd633] active:scale-[0.98] cursor-pointer"
-                >
-                  <CheckCircle2 className="size-4 stroke-[2.5]" />
-                  <span>{hasSearchedDates ? "Select Vehicle" : "Reserve Now"}</span>
-                </button>
-              }
-            />
+            <button
+              type="button"
+              onClick={() => {
+                setBookingMounted(true);
+                setBookingOpen(true);
+              }}
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-[#ffcc00] px-3 py-2.5 text-xs font-black text-black shadow-md transition-all hover:bg-[#ffd633] active:scale-[0.98] cursor-pointer"
+            >
+              <CheckCircle2 className="size-4 stroke-[2.5]" />
+              <span>{hasSearchedDates ? "Select Vehicle" : "Reserve Now"}</span>
+            </button>
+
+            {bookingMounted ? (
+              <RentCarFlowDialog
+                car={car}
+                agreementHtml={agreementHtml}
+                blockedRanges={blockedRanges}
+                open={bookingOpen}
+                onOpenChange={setBookingOpen}
+                isLoggedIn={true}
+                initialStartDate={initialStartDate}
+                initialEndDate={initialEndDate}
+                initialPickupTime={initialPickupTime}
+                initialReturnTime={initialReturnTime}
+                trigger={<span className="hidden" aria-hidden="true" />}
+              />
+            ) : null}
           </div>
         </div>
       </div>
 
       {/* PHOTO GALLERY & VEHICLE DETAIL LIGHTBOX */}
-      <CarGalleryModal
-        car={car}
-        open={galleryOpen}
-        onOpenChange={setGalleryOpen}
-        onBookNow={() => {
-          setGalleryOpen(false);
-          setBookingOpen(true);
-        }}
-      />
+      {galleryOpen ? (
+        <CarGalleryModal
+          car={car}
+          open={galleryOpen}
+          onOpenChange={setGalleryOpen}
+          onBookNow={() => {
+            setGalleryOpen(false);
+            setBookingMounted(true);
+            setBookingOpen(true);
+          }}
+        />
+      ) : null}
     </>
   );
 }

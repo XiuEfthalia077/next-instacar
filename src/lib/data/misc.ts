@@ -47,7 +47,7 @@ export async function listReviews(
     .from("reviews")
     .select(
       `
-      *,
+      id, user_id, booking_id, rating, review_text, review_title, admin_reply, status, created_at,
       users!reviews_user_id_fkey ( id, name ),
       bookings!reviews_booking_id_fkey (
         id, branch_id,
@@ -150,7 +150,10 @@ export async function listContactMessages(): Promise<ContactMessage[]> {
   const supabase = await import("@/lib/auth").then((m) => m.getSupabase());
 
   return fetchRows<ContactMessage>(
-    supabase.from("contact_messages").select("*").order("created_at", { ascending: false }),
+    supabase
+      .from("contact_messages")
+      .select("id, name, email, subject, message, is_read, created_at")
+      .order("created_at", { ascending: false }),
   );
 }
 
@@ -174,16 +177,21 @@ export type BranchWithCounts = {
 export async function listBranchesWithCounts(): Promise<BranchWithCounts[]> {
   const supabase = await import("@/lib/auth").then((m) => m.getSupabase());
 
-  const branches = await fetchRows<{
-    id: number;
-    name: string;
-    address: string | null;
-    phone: string | null;
-    is_active: boolean;
-    created_at: string;
-  }>(supabase.from("branches").select("*").order("is_active", { ascending: false }).order("name", { ascending: true }));
-
-  const [staff, cars, bookings] = await Promise.all([
+  const [branches, staff, cars, bookings] = await Promise.all([
+    fetchRows<{
+      id: number;
+      name: string;
+      address: string | null;
+      phone: string | null;
+      is_active: boolean;
+      created_at: string;
+    }>(
+      supabase
+        .from("branches")
+        .select("id, name, address, phone, is_active, created_at")
+        .order("is_active", { ascending: false })
+        .order("name", { ascending: true }),
+    ),
     fetchRows<{ id: number; branch_id: number | null; role: string }>(
       supabase.from("users").select("id, branch_id, role").in("role", ["staff", "operator"]),
     ),

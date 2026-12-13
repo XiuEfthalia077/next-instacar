@@ -63,7 +63,9 @@ export default async function StaffCustomersPage({
         .in("id", customerIds),
       db
         .from("user_document_revisions")
-        .select("*")
+        .select(
+          "id, user_id, doc_type, version, file_path, file_name, status, admin_remarks, is_current, reviewed_by, reviewed_at, uploaded_at",
+        )
         .in("user_id", customerIds)
         .order("version", { ascending: false }),
     ]);

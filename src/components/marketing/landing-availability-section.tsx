@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import {
   CalendarRange,
@@ -14,7 +15,15 @@ import {
 import { AvailabilityCalendar } from "@/components/common/availability-calendar";
 import { CarImage } from "@/components/marketing/car-image";
 import { Money } from "@/components/common/money";
-import { RentCarFlowDialog } from "@/components/customer/rent-car-flow-dialog";
+import { Button } from "@/components/ui/button";
+
+const RentCarFlowDialog = dynamic(
+  () =>
+    import("@/components/customer/rent-car-flow-dialog").then(
+      (mod) => mod.RentCarFlowDialog,
+    ),
+  { ssr: false },
+);
 import {
   type BlockedTimeRange,
   NoVehiclesAvailableState,
@@ -33,6 +42,142 @@ interface LandingAvailabilitySectionProps {
   initialCarId?: number;
   isLoggedIn?: boolean;
 }
+
+interface LandingAvailabilityCarCardProps {
+  car: CarWithOwner;
+  isSelected: boolean;
+  hasSearchedDates: boolean;
+  onSelectCar: (carId: number) => void;
+  onReserveCar: (carId: number) => void;
+}
+
+const LandingAvailabilityCarCard = React.memo(function LandingAvailabilityCarCard({
+  car,
+  isSelected,
+  hasSearchedDates,
+  onSelectCar,
+  onReserveCar,
+}: LandingAvailabilityCarCardProps) {
+  const imgUrl = React.useMemo(() => {
+    const photo = car.image_path ? car.image_path.split(",")[0].trim() : "";
+    return carImageUrl(photo || "default.png");
+  }, [car.image_path]);
+  const carName = `${car.brand} ${car.model}`;
+
+  return (
+    <div
+      onClick={() => onSelectCar(car.id)}
+      className={cn(
+        "group relative flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer",
+        isSelected
+          ? "border-[#ffcc00] bg-[#ffcc00]/10 shadow-md ring-1 ring-[#ffcc00]"
+          : "border-border/80 bg-muted/20 hover:border-[#ffcc00]/50 hover:bg-muted/40",
+      )}
+      role="button"
+      tabIndex={0}
+      aria-pressed={isSelected}
+    >
+      {/* Vehicle Thumbnail */}
+      <div className="relative w-full sm:w-44 md:w-48 lg:w-44 xl:w-52 h-36 sm:h-28 lg:h-30 xl:h-34 shrink-0 overflow-hidden rounded-xl border border-border/70 bg-muted shadow-xs">
+        <CarImage
+          src={imgUrl}
+          alt={carName}
+          className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
+        />
+        <span className="absolute top-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-black uppercase text-white backdrop-blur-xs">
+          {car.type || "Sedan"}
+        </span>
+      </div>
+
+      {/* Vehicle Details */}
+      <div className="min-w-0 flex-1 w-full sm:w-auto">
+        <div className="flex items-center justify-between gap-1">
+          <h3 className="font-black text-sm sm:text-base text-foreground truncate group-hover:text-amber-800 dark:group-hover:text-[#ffcc00] transition-colors">
+            {carName}
+          </h3>
+        </div>
+
+        {/* Specs Pills: Transmission, Seating Capacity, Fuel Type */}
+        <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-muted-foreground font-semibold">
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-foreground/80">
+            {car.transmission || "Automatic"}
+          </span>
+          <span>&bull;</span>
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-foreground/80">
+            {car.capacity || 5} Seats
+          </span>
+          <span>&bull;</span>
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-foreground/80">
+            {car.fuel_type || "Gasoline"}
+          </span>
+        </div>
+
+        {/* Other Vehicle Features */}
+        <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] text-muted-foreground">
+          {car.color && (
+            <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
+              Color: {car.color}
+            </span>
+          )}
+          <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
+            Aircon
+          </span>
+          <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
+            Unlimited Miles
+          </span>
+        </div>
+
+        <p className="text-[11px] text-muted-foreground mt-1.5 truncate flex items-center gap-1">
+          <MapPin className="size-3 text-muted-foreground shrink-0" />
+          <span>{car.branches?.name || "Main Branch"}</span>
+        </p>
+
+        {/* 10H / 12H / 24H Transparent Rates */}
+        <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-border/40 pt-2 text-center">
+          <div className="rounded-lg bg-muted/50 px-1.5 py-1">
+            <span className="block text-[9px] font-bold uppercase text-muted-foreground">
+              10H
+            </span>
+            <span className="text-[11px] font-black text-foreground">
+              <Money value={car.price_10_hours ?? 0} />
+            </span>
+          </div>
+          <div className="rounded-lg bg-muted/50 px-1.5 py-1">
+            <span className="block text-[9px] font-bold uppercase text-muted-foreground">
+              12H
+            </span>
+            <span className="text-[11px] font-black text-foreground">
+              <Money value={car.price_12_hours ?? 0} />
+            </span>
+          </div>
+          <div className="rounded-lg bg-[#ffcc00]/15 border border-[#ffcc00]/30 px-1.5 py-1">
+            <span className="block text-[9px] font-bold uppercase text-amber-800 dark:text-[#ffcc00]">
+              24H
+            </span>
+            <span className="text-[11px] font-black text-amber-800 dark:text-[#ffcc00]">
+              <Money value={car.price_24_hours ?? 0} />
+            </span>
+          </div>
+        </div>
+
+        {/* Direct 1-Tap Select Vehicle / Reserve Now CTA */}
+        <div className="mt-2.5 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onReserveCar(car.id);
+            }}
+            className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#ffcc00] px-3 py-2 text-xs font-black text-black shadow-sm transition-all hover:bg-[#ffd633] active:scale-[0.98] cursor-pointer"
+          >
+            <CheckCircle2 className="size-3.5 stroke-[2.5]" />
+            <span>{hasSearchedDates ? "Select Vehicle" : "Reserve Now"}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 export function LandingAvailabilitySection({
   cars,
@@ -59,6 +204,7 @@ export function LandingAvailabilitySection({
   const [selectedReturnTime, setSelectedReturnTime] = React.useState<string>("");
 
   // Booking Flow Dialog state
+  const [bookingMounted, setBookingMounted] = React.useState(false);
   const [bookingDialogOpen, setBookingDialogOpen] = React.useState(false);
 
   // Sync state from URL search parameters after hydration
@@ -166,6 +312,16 @@ export function LandingAvailabilitySection({
     return activeCar ? blockedRangesByCar[activeCar.id] || [] : [];
   }, [activeCar, blockedRangesByCar]);
 
+  const handleSelectCar = React.useCallback((carId: number) => {
+    setSelectedCarId(carId);
+  }, []);
+
+  const handleReserveCar = React.useCallback((carId: number) => {
+    setSelectedCarId(carId);
+    setBookingMounted(true);
+    setBookingDialogOpen(true);
+  }, []);
+
   const handleResetFilters = () => {
     setSelectedCategory("All");
     setSelectedStart(undefined);
@@ -193,7 +349,7 @@ export function LandingAvailabilitySection({
       id="availability-schedule"
       className="scroll-mt-16 py-12 md:py-20 bg-muted/20 border-y border-border/80 transition-colors"
     >
-      <div id="availability" className="mx-auto w-full max-w-[1320px] px-4">
+      <div id="availability" className="mx-auto w-full lg:w-[90%] max-w-[1600px] px-4 sm:px-6 lg:px-8">
         <span id="schedule-section" className="scroll-mt-20 block" />
         {/* Section Header */}
         <div className="mb-6 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
@@ -279,128 +435,16 @@ export function LandingAvailabilitySection({
                 <NoVehiclesAvailableState onModifySearch={handleModifySearch} />
               ) : (
                 <div className="max-h-[640px] overflow-y-auto space-y-3.5 pr-1.5 scrollbar-thin">
-                  {filteredCars.map((car) => {
-                    const isSelected = activeCar?.id === car.id;
-                    const photo = car.image_path ? car.image_path.split(",")[0].trim() : "";
-                    const imgUrl = carImageUrl(photo || "default.png");
-                    const carName = `${car.brand} ${car.model}`;
-
-                    return (
-                      <div
-                        key={car.id}
-                        onClick={() => setSelectedCarId(car.id)}
-                        className={cn(
-                          "group relative flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer",
-                          isSelected
-                            ? "border-[#ffcc00] bg-[#ffcc00]/10 shadow-md ring-1 ring-[#ffcc00]"
-                            : "border-border/80 bg-muted/20 hover:border-[#ffcc00]/50 hover:bg-muted/40",
-                        )}
-                        role="button"
-                        tabIndex={0}
-                        aria-pressed={isSelected}
-                      >
-                        {/* Vehicle Thumbnail */}
-                        <div className="relative w-full sm:w-44 md:w-48 lg:w-44 xl:w-52 h-36 sm:h-28 lg:h-30 xl:h-34 shrink-0 overflow-hidden rounded-xl border border-border/70 bg-muted shadow-xs">
-                          <CarImage
-                            src={imgUrl}
-                            alt={carName}
-                            className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                          <span className="absolute top-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-black uppercase text-white backdrop-blur-xs">
-                            {car.type || "Sedan"}
-                          </span>
-                        </div>
-
-                        {/* Vehicle Details */}
-                        <div className="min-w-0 flex-1 w-full sm:w-auto">
-                          <div className="flex items-center justify-between gap-1">
-                            <h3 className="font-black text-sm sm:text-base text-foreground truncate group-hover:text-amber-800 dark:group-hover:text-[#ffcc00] transition-colors">
-                              {carName}
-                            </h3>
-                          </div>
-
-                          {/* Specs Pills: Transmission, Seating Capacity, Fuel Type */}
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-muted-foreground font-semibold">
-                            <span className="rounded-md bg-muted px-1.5 py-0.5 text-foreground/80">
-                              {car.transmission || "Automatic"}
-                            </span>
-                            <span>&bull;</span>
-                            <span className="rounded-md bg-muted px-1.5 py-0.5 text-foreground/80">
-                              {car.capacity || 5} Seats
-                            </span>
-                            <span>&bull;</span>
-                            <span className="rounded-md bg-muted px-1.5 py-0.5 text-foreground/80">
-                              {car.fuel_type || "Gasoline"}
-                            </span>
-                          </div>
-
-                          {/* Other Vehicle Features */}
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] text-muted-foreground">
-                            {car.color && (
-                              <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
-                                Color: {car.color}
-                              </span>
-                            )}
-                            <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
-                              Aircon
-                            </span>
-                            <span className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 font-medium">
-                              Unlimited Miles
-                            </span>
-                          </div>
-
-                          <p className="text-[11px] text-muted-foreground mt-1.5 truncate flex items-center gap-1">
-                            <MapPin className="size-3 text-muted-foreground shrink-0" />
-                            <span>{car.branches?.name || "Main Branch"}</span>
-                          </p>
-
-                          {/* 10H / 12H / 24H Transparent Rates */}
-                          <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-border/40 pt-2 text-center">
-                            <div className="rounded-lg bg-muted/50 px-1.5 py-1">
-                              <span className="block text-[9px] font-bold uppercase text-muted-foreground">
-                                10H
-                              </span>
-                              <span className="text-[11px] font-black text-foreground">
-                                <Money value={car.price_10_hours ?? 0} />
-                              </span>
-                            </div>
-                            <div className="rounded-lg bg-muted/50 px-1.5 py-1">
-                              <span className="block text-[9px] font-bold uppercase text-muted-foreground">
-                                12H
-                              </span>
-                              <span className="text-[11px] font-black text-foreground">
-                                <Money value={car.price_12_hours ?? 0} />
-                              </span>
-                            </div>
-                            <div className="rounded-lg bg-[#ffcc00]/15 border border-[#ffcc00]/30 px-1.5 py-1">
-                              <span className="block text-[9px] font-bold uppercase text-amber-800 dark:text-[#ffcc00]">
-                                24H
-                              </span>
-                              <span className="text-[11px] font-black text-amber-800 dark:text-[#ffcc00]">
-                                <Money value={car.price_24_hours ?? 0} />
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Direct 1-Tap Select Vehicle / Reserve Now CTA */}
-                          <div className="mt-2.5 flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedCarId(car.id);
-                                setBookingDialogOpen(true);
-                              }}
-                              className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#ffcc00] px-3 py-2 text-xs font-black text-black shadow-sm transition-all hover:bg-[#ffd633] active:scale-[0.98] cursor-pointer"
-                            >
-                              <CheckCircle2 className="size-3.5 stroke-[2.5]" />
-                              <span>{hasSearchedDates ? "Select Vehicle" : "Reserve Now"}</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {filteredCars.map((car) => (
+                    <LandingAvailabilityCarCard
+                      key={car.id}
+                      car={car}
+                      isSelected={activeCar?.id === car.id}
+                      hasSearchedDates={hasSearchedDates}
+                      onSelectCar={handleSelectCar}
+                      onReserveCar={handleReserveCar}
+                    />
+                  ))}
                 </div>
               )}
             </div>
@@ -446,7 +490,10 @@ export function LandingAvailabilitySection({
 
                     <button
                       type="button"
-                      onClick={() => setBookingDialogOpen(true)}
+                      onClick={() => {
+                        setBookingMounted(true);
+                        setBookingDialogOpen(true);
+                      }}
                       className="ml-2 inline-flex items-center gap-1.5 rounded-xl bg-[#ffcc00] px-4 py-2.5 text-xs font-black text-black shadow-sm hover:bg-[#ffd700] hover:scale-105 active:scale-95 transition-all cursor-pointer"
                     >
                       <Sparkles className="size-3.5" />
@@ -490,17 +537,32 @@ export function LandingAvailabilitySection({
                 </div>
 
                 {/* Instant Booking Modal Dialog */}
-                <RentCarFlowDialog
-                  car={activeCar}
-                  blockedRanges={activeBlockedRanges}
-                  open={bookingDialogOpen}
-                  onOpenChange={setBookingDialogOpen}
-                  isLoggedIn={isLoggedIn}
-                  initialStartDate={selectedStart}
-                  initialEndDate={selectedEnd}
-                  initialPickupTime={selectedPickupTime || undefined}
-                  initialReturnTime={selectedReturnTime || undefined}
-                />
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setBookingMounted(true);
+                    setBookingDialogOpen(true);
+                  }}
+                  className="w-full gap-2 rounded-xl bg-[#ffcc00] py-2.5 font-bold text-black transition hover:bg-[#ffd633]"
+                >
+                  <CheckCircle2 className="size-4" />
+                  Book Now
+                </Button>
+                {bookingMounted ? (
+                  <RentCarFlowDialog
+                    key={activeCar.id}
+                    car={activeCar}
+                    blockedRanges={activeBlockedRanges}
+                    open={bookingDialogOpen}
+                    onOpenChange={setBookingDialogOpen}
+                    isLoggedIn={isLoggedIn}
+                    initialStartDate={selectedStart}
+                    initialEndDate={selectedEnd}
+                    initialPickupTime={selectedPickupTime || undefined}
+                    initialReturnTime={selectedReturnTime || undefined}
+                    trigger={<span className="hidden" aria-hidden="true" />}
+                  />
+                ) : null}
               </div>
             ) : (
               <div className="rounded-2xl border border-dashed border-border bg-card p-12 text-center text-sm text-muted-foreground">

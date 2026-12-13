@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Globe2, LogOut, Menu, MoonStar, Store, Sun, UserRound } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, ChevronDown, Globe2, Loader2, LogOut, Menu, MoonStar, Store, Sun, UserRound } from "lucide-react";
 
 import { NotificationBell } from "@/components/layout/notification-bell";
 import {
@@ -94,13 +95,50 @@ export function Topbar({
 }) {
   const initials = getInitials(session.name);
   const logoutFormRef = useRef<HTMLFormElement>(null);
+  const router = useRouter();
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  const [isSwitchingBranch, startBranchTransition] = useTransition();
+  const [optimisticBranch, addOptimisticBranch] = useOptimistic<
+    number | "all",
+    number | "all"
+  >(session.viewBranch, (_state, next) => next);
+  const [pendingBranch, setPendingBranch] = useState<{
+    from: number | "all";
+    to: number | "all";
+  } | null>(null);
+
+  const activeBranch =
+    pendingBranch && pendingBranch.from === session.viewBranch
+      ? pendingBranch.to
+      : optimisticBranch;
+
   const homeHref = ROLE_HOME[session.role] || "/admin/dashboard";
   const showNotifications = session.role === "admin" || session.role === "staff";
 
   const currentBranchName =
-    session.viewBranch === "all"
+    activeBranch === "all"
       ? "All Branches"
-      : branches.find((b) => String(b.id) === String(session.viewBranch))?.name ?? "Selected Branch";
+      : branches.find((b) => String(b.id) === String(activeBranch))?.name ?? "Selected Branch";
+
+  const handleSwitchBranch = (nextBranch: number | "all") => {
+    setBranchMenuOpen(false);
+    if (String(nextBranch) === String(activeBranch)) return;
+
+    setPendingBranch({ from: session.viewBranch, to: nextBranch });
+    startBranchTransition(async () => {
+      addOptimisticBranch(nextBranch);
+      try {
+        const result = await switchBranchAction(nextBranch);
+        if (!result.ok) {
+          setPendingBranch(null);
+          return;
+        }
+        router.refresh();
+      } catch {
+        setPendingBranch(null);
+      }
+    });
+  };
 
   return (
     <nav
@@ -149,15 +187,20 @@ export function Topbar({
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {session.role === "admin" ? (
-            <DropdownMenu>
+            <DropdownMenu open={branchMenuOpen} onOpenChange={setBranchMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
                   onClick={(e) => e.currentTarget.blur()}
+                  aria-busy={isSwitchingBranch}
                   className="hidden sm:inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border-[1.5px] border-[#ffcc00] bg-[#fffbe6] px-3 py-2 text-xs font-bold text-[#8a6a00] min-h-[44px] transition-all hover:bg-[#fff3b0] dark:bg-[#1a1600] dark:text-[#ffcc00] dark:border-[rgba(255,204,0,0.4)] dark:hover:bg-[#262100] dark:hover:border-[#ffcc00]"
                   title="Switch Branch"
                 >
-                  <Store className="size-4 shrink-0" />
+                  {isSwitchingBranch ? (
+                    <Loader2 className="size-4 shrink-0 animate-spin" />
+                  ) : (
+                    <Store className="size-4 shrink-0" />
+                  )}
                   <span className="max-w-[110px] truncate sm:max-w-[140px] md:max-w-[180px]">
                     {currentBranchName}
                   </span>
@@ -169,49 +212,45 @@ export function Topbar({
                 align="end"
                 className="w-56 rounded-xl border border-border bg-popover text-popover-foreground p-1.5 shadow-2xl z-[200]"
               >
-                <form action={switchBranchAction}>
-                  <button
-                    type="submit"
-                    name="branch"
-                    value="all"
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-xs font-bold transition-colors min-h-[44px]",
-                      session.viewBranch === "all"
-                        ? "bg-[#ffcc00] text-black shadow-xs font-extrabold"
-                        : "text-foreground hover:bg-accent hover:text-accent-foreground",
-                    )}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Globe2 className="size-4" />
-                      All Branches
-                    </span>
-                    {session.viewBranch === "all" && <Check className="size-4" />}
-                  </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchBranch("all")}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2.5 text-xs font-bold transition-colors min-h-[44px]",
+                    activeBranch === "all"
+                      ? "bg-[#ffcc00] text-black shadow-xs font-extrabold"
+                      : "text-foreground hover:bg-accent hover:text-accent-foreground",
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <Globe2 className="size-4" />
+                    All Branches
+                  </span>
+                  {activeBranch === "all" && <Check className="size-4" />}
+                </button>
 
-                  {branches.map((b) => {
-                    const isSelected = String(session.viewBranch) === String(b.id);
-                    return (
-                      <button
-                        key={b.id}
-                        type="submit"
-                        name="branch"
-                        value={String(b.id)}
-                        className={cn(
-                          "flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-xs font-bold transition-colors mt-0.5 min-h-[44px]",
-                          isSelected
-                            ? "bg-[#ffcc00] text-black shadow-xs font-extrabold"
-                            : "text-foreground hover:bg-accent hover:text-accent-foreground",
-                        )}
-                      >
-                        <span className="flex items-center gap-2 truncate">
-                          <Store className="size-4 shrink-0 text-[#ffcc00]" />
-                          <span className="truncate">{b.name}</span>
-                        </span>
-                        {isSelected && <Check className="size-4 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </form>
+                {branches.map((b) => {
+                  const isSelected = String(activeBranch) === String(b.id);
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => handleSwitchBranch(b.id)}
+                      className={cn(
+                        "flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2.5 text-xs font-bold transition-colors mt-0.5 min-h-[44px]",
+                        isSelected
+                          ? "bg-[#ffcc00] text-black shadow-xs font-extrabold"
+                          : "text-foreground hover:bg-accent hover:text-accent-foreground",
+                      )}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Store className="size-4 shrink-0 text-[#ffcc00]" />
+                        <span className="truncate">{b.name}</span>
+                      </span>
+                      {isSelected && <Check className="size-4 shrink-0" />}
+                    </button>
+                  );
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
@@ -269,19 +308,21 @@ export function Topbar({
                     <Store className="size-3 text-[#ffcc00]" />
                     <span>Active Branch</span>
                   </div>
-                  <form action={switchBranchAction}>
-                    <select
-                      name="branch"
-                      defaultValue={session.viewBranch === "all" ? "all" : String(session.viewBranch)}
-                      onChange={(e) => e.currentTarget.form?.requestSubmit()}
-                      className="w-full text-xs font-bold rounded-md bg-background border border-border p-1.5 text-foreground cursor-pointer outline-none"
-                    >
-                      <option value="all">All Branches</option>
-                      {branches.map((b) => (
-                        <option key={b.id} value={b.id}>{b.name}</option>
-                      ))}
-                    </select>
-                  </form>
+                  <select
+                    name="branch"
+                    aria-label="Active Branch"
+                    value={activeBranch === "all" ? "all" : String(activeBranch)}
+                    onChange={(e) => {
+                      const val = e.currentTarget.value;
+                      handleSwitchBranch(val === "all" ? "all" : Number(val));
+                    }}
+                    className="w-full text-xs font-bold rounded-md bg-background border border-border p-1.5 text-foreground cursor-pointer outline-none"
+                  >
+                    <option value="all">All Branches</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
                 </div>
               )}
 

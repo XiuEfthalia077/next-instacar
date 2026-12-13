@@ -144,27 +144,22 @@ export default async function FinancialIntelligenceCenterPage({
   const ownership = (searchParam(params, "ownership") || "all") as OwnershipFilter;
   const query = searchParam(params, "q") || null;
 
-  // Data prefetching based on active tab
-  const [branches, carsResult, telemetryStatement] = await Promise.all([
-    listBranches(),
-    listCars(session, { perPage: 100 }),
-    incomeStatement(session, selectedYear),
-  ]);
-  const cars = carsResult.rows;
-
-  // Telemetry chart data for overview
-  const telemetryData = telemetryStatement.months.map((m) => ({
-    month: m.month,
-    gross: m.gross,
-    expenses: m.expenses,
-    net: m.net,
-  }));
-
-  // Overview Data
-  let analyticsData = null;
+  // Fetch only what the active tab needs in parallel — zero sequential waterfalls.
+  let branches: Awaited<ReturnType<typeof listBranches>> = [];
+  let cars: Awaited<ReturnType<typeof listCars>>["rows"] = [];
+  let telemetryStatement: Awaited<ReturnType<typeof incomeStatement>> | null = null;
+  let analyticsData: Awaited<ReturnType<typeof getFleetAnalytics>> | null = null;
   let allExpenses: ExpenseRecord[] = [];
+  let revenueCars: FleetRevenueCar[] = [];
+  let revenueGrandTotal = 0;
+  const revenueMonthlyTotals: Record<number, number> = {};
+  let targetCarId = selectedCarId ?? 0;
+  let expenseData: Awaited<ReturnType<typeof expenseBreakdown>> | null = null;
+
   if (activeTab === "overview") {
-    [analyticsData, allExpenses] = await Promise.all([
+    [branches, telemetryStatement, analyticsData, allExpenses] = await Promise.all([
+      listBranches(),
+      incomeStatement(session, selectedYear),
       getFleetAnalytics(session, {
         startDate,
         endDate,
@@ -174,19 +169,15 @@ export default async function FinancialIntelligenceCenterPage({
       }),
       listExpenses({ startDate, endDate }),
     ]);
-  }
-
-  // Revenue Data
-  let revenueCars: FleetRevenueCar[] = [];
-  let revenueGrandTotal = 0;
-  const revenueMonthlyTotals: Record<number, number> = {};
-
-  if (activeTab === "revenue") {
-    revenueCars = await fleetRevenue(session, {
-      year: selectedYear,
-      period: selectedPeriod,
-      carId: selectedCarId,
-    });
+  } else if (activeTab === "revenue") {
+    [branches, revenueCars] = await Promise.all([
+      listBranches(),
+      fleetRevenue(session, {
+        year: selectedYear,
+        period: selectedPeriod,
+        carId: selectedCarId,
+      }),
+    ]);
     revenueGrandTotal = revenueCars.reduce((sum, c) => sum + c.total, 0);
     for (const m of MONTHS) {
       revenueMonthlyTotals[m] = revenueCars.reduce((sum, c) => {
@@ -194,13 +185,34 @@ export default async function FinancialIntelligenceCenterPage({
         return sum + (found ? found.gross : 0);
       }, 0);
     }
+  } else if (activeTab === "expenses") {
+    if (selectedCarId) {
+      const [carsResult, resolvedExpense] = await Promise.all([
+        listCars(session, { perPage: 100 }),
+        expenseBreakdown(session, selectedCarId, selectedYear),
+      ]);
+      cars = carsResult.rows;
+      targetCarId = selectedCarId;
+      expenseData = resolvedExpense;
+    } else {
+      const carsResult = await listCars(session, { perPage: 100 });
+      cars = carsResult.rows;
+      targetCarId = cars[0]?.id ?? 0;
+      expenseData = targetCarId
+        ? await expenseBreakdown(session, targetCarId, selectedYear)
+        : null;
+    }
+  } else if (activeTab === "income") {
+    telemetryStatement = await incomeStatement(session, selectedYear);
   }
 
-  // Expenses Data
-  const targetCarId = selectedCarId ?? (cars[0]?.id ?? 0);
-  const expenseData = activeTab === "expenses" && targetCarId
-    ? await expenseBreakdown(session, targetCarId, selectedYear)
-    : null;
+  // Telemetry chart data for overview
+  const telemetryData = (telemetryStatement?.months ?? []).map((m) => ({
+    month: m.month,
+    gross: m.gross,
+    expenses: m.expenses,
+    net: m.net,
+  }));
 
   // Income Statement Data
   const incomeData = telemetryStatement;

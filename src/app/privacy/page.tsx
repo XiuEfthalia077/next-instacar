@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, CarFront, Lock, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Lock, ShieldCheck } from "lucide-react";
+
+import { InstaCarLogo } from "@/components/common/instacar-logo";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -15,12 +17,14 @@ export default function PrivacyPage() {
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <Link
             href="/"
-            className="flex items-center gap-2 font-black text-base text-foreground transition-opacity hover:opacity-80"
+            aria-label="InstaCar Home"
+            className="inline-flex items-center transition-opacity hover:opacity-80"
           >
-            <CarFront className="size-6 text-[#ffcc00]" />
-            <span>
-              Insta<span className="text-[#ffcc00]">Car</span>
-            </span>
+            <InstaCarLogo
+              tone="auto"
+              showTagline={true}
+              className="h-9 w-auto"
+            />
           </Link>
           <div className="flex items-center gap-3 text-xs">
             <Link
