@@ -217,7 +217,7 @@ export async function GET(request: NextRequest) {
     const appOrigin =
       process.env.NEXT_PUBLIC_APP_URL ??
       process.env.NEXT_PUBLIC_SITE_URL ??
-      "https://www.instacarbookings.com";
+      "https://instacarbookings.com";
 
     const formattedCars = available.map((car) => {
       const brand = car.brand || "Vehicle";

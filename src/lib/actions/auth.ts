@@ -524,8 +524,14 @@ export async function forgotPasswordAction(
 
   const supabase = await getSupabase();
 
+  const origin =
+    process.env.NEXT_PUBLIC_SITE_URL &&
+    !process.env.NEXT_PUBLIC_SITE_URL.includes("instacar.vercel.app")
+      ? process.env.NEXT_PUBLIC_SITE_URL.replace("https://www.instacarbookings.com", "https://instacarbookings.com").replace(/\/+$/, "")
+      : "https://instacarbookings.com";
+
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.instacarbookings.com"}/user/reset`,
+    redirectTo: `${origin}/user/reset`,
   });
 
   if (error) return { error: error.message };

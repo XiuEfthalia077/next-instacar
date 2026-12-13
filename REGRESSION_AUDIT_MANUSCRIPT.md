@@ -200,3 +200,28 @@ A full 5-phase production baseline audit on `https://instacarbookings.com/` foll
 4. **Unverified Documents Filter on `/admin/users` (`src/app/(dash)/admin/users/page.tsx`):**
    - Added `All Customers` vs `Unverified Documents` (`?verification=unverified`) filter pills with live unverified counts when `role === "user"`, preserving search and pagination.
 5. **Verification:** `npx tsc --noEmit` exited with code `0`; targeted ESLint on touched files passed (0 new issues).
+
+---
+
+## 10. Round 5 — Unified Light/Dark Email Design System & Operator Car Lifecycle Notifications
+
+1. **Unified Light- & Dark-Mode-Safe Email Design System (`src/lib/emails/templates.ts`, `src/lib/emails/booking.ts`, `src/lib/actions/reviews.ts`, `src/lib/queue.ts`):**
+   - Aligned canonical `SITE_URL` (`https://instacarbookings.com`, guarding against stale `instacar.vercel.app` and `www.instacarbookings.com` values) across `templates.ts`, `booking.ts`, and `resolveAppUrl()` in `src/lib/queue.ts`.
+   - Built shared responsive table layout `buildInstaCarEmailLayout` (`max-width: 600px`) with `<meta name="color-scheme" content="light dark">`, `<meta name="supported-color-schemes" content="light dark">`, `@media (prefers-color-scheme: dark)`, and Outlook `[data-ogsc]` / `[data-ogsb]` overrides:
+     - **Light:** `#F1F5F9` outer, `#FFFFFF` card (`1px solid #E2E8F0`), `#0F172A` headings, `#334155` body, `#64748B` muted labels.
+     - **Dark:** `#0B0F19` outer, `#111827` card (`1px solid #1F2937`), `#F8FAFC` headings, `#E2E8F0` body, `#94A3B8` muted labels.
+     - **Accents & Pills:** InstaCar gold (`#FACC15` background / `#0F172A` bold text) primary CTAs and high-contrast status pills (`booked`, `confirmed`, `ongoing`, `completed`, `cancelled`, `rescheduled`).
+   - Refactored all 17 builders in `templates.ts`, all 4 builders in `booking.ts`, and inline review alert HTML in `src/lib/actions/reviews.ts` (`buildReviewSubmittedAdminEmail`) onto `buildInstaCarEmailLayout`.
+   - Added `buildOperatorBookingLifecycleEmail` and `"operator_booking_lifecycle"` queue job handling in `src/lib/queue.ts`.
+
+2. **Operator Car Lifecycle Notifications (`src/lib/emails/operator-notifications.ts`, `src/lib/actions/bookings.ts`):**
+   - Created non-blocking `notifyCarOperatorOfBookingEvent(...)` resolving `cars` (`brand`, `model`, `plate_number`, `branch_id`, `user_id`), `branches` (`name`), and operator email from `public.users` (`role === "operator"`) with `auth.admin.getUserById` fallback; logs and skips gracefully in `try/catch` for unowned or non-operator vehicles.
+   - Wired all lifecycle transitions in `src/lib/actions/bookings.ts`:
+     - `booked`: `createBookingAction` & `addManualBookingAction`.
+     - `confirmed`, `ongoing` (`Released`), `completed` (`Completed` with Asia/Manila `actualReturnTimestamp`), `cancelled`: `updateBookingStatusAction` & `updateBookingAction`, guarded by `previousStatus !== nextStatus`.
+     - `rescheduled`: `updateReservationAction` & `updateBookingAction` when pickup/return schedule changes without a status transition.
+
+3. **Verification:**
+   - **`npx tsc --noEmit`:** Exited with code `0`.
+   - **Visual Light & Dark Mode Check (`chrome-devtools` MCP):** Verified all 12 Light/Dark template previews on Desktop (`1440x900`) and Mobile (`375x812`): `0` horizontal overflow; Light (`#F1F5F9` / `#FFFFFF` / `#0F172A`) and Dark (`#0B0F19` / `#111827` / `#F8FAFC` / `#E2E8F0` / `#94A3B8` + `#FACC15`/`#0F172A` header & CTAs) computed colors verified.
+   - **E2E Operator Lifecycle Proof (`http://localhost:3000`):** Tested `Pending` → `Confirmed` → `Released` → `Completed` on Car `#13` temporarily assigned to `operator@gmail.com` (`#317`), confirmed `POST /api/queues/send-email` dispatched all 4 stages with expected subjects and `Actual Return` payload, confirmed graceful skips for unowned/non-operator cars, and cleaned up synthetic booking `#317` and car `#13` ownership/status.

@@ -12,7 +12,7 @@ import {
 
 const VERIFY_TOKEN = process.env.FB_VERIFY_TOKEN || "";
 const PAGE_ACCESS_TOKEN = process.env.FB_PAGE_ACCESS_TOKEN || "";
-const PUBLIC_AVAILABILITY_URL = "https://instacar.vercel.app/availability";
+const PUBLIC_AVAILABILITY_URL = "https://instacarbookings.com/availability";
 const DISPATCH_PHONE = "0917 554 0394";
 
 /**

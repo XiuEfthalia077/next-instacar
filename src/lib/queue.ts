@@ -21,6 +21,7 @@ import {
   buildBookingAdminEmail,
   buildBookingConfirmedByStaffEmail,
   buildBookingUpdatedEmail,
+  buildOperatorBookingLifecycleEmail,
   buildPaymentReceivedEmail,
   buildPaymentIssueEmail,
   buildOtpEmail,
@@ -50,6 +51,7 @@ export type EmailJobType =
   | "booking_completed"
   | "booking_cancelled"
   | "booking_updated"
+  | "operator_booking_lifecycle"
   | "payment_received"
   | "payment_issue"
   | "otp_verification"
@@ -84,19 +86,27 @@ function getQStashClient(): Client | null {
  * Resolves the absolute application origin for QStash callbacks.
  */
 export function resolveAppUrl(): string {
-  if (process.env.NEXT_PUBLIC_APP_URL) {
-    return process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
-  }
-  if (process.env.NEXT_PUBLIC_SITE_URL) {
-    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/+$/, "");
+  const configured = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL)
+    ?.trim()
+    .replace(/\/+$/, "");
+  if (configured) {
+    if (
+      configured === "https://instacar.vercel.app" ||
+      configured === "http://instacar.vercel.app" ||
+      configured === "https://www.instacarbookings.com"
+    ) {
+      return "https://instacarbookings.com";
+    }
+    return configured;
   }
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/+$/, "")}`;
+    const prodUrl = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/+$/, "")}`;
+    return prodUrl === "https://instacar.vercel.app" ? "https://instacarbookings.com" : prodUrl;
   }
   if (process.env.VERCEL_URL) {
     return `https://${process.env.VERCEL_URL.replace(/\/+$/, "")}`;
   }
-  return "http://localhost:3000";
+  return "https://instacarbookings.com";
 }
 
 /**
@@ -307,6 +317,27 @@ export async function executeEmailJob(payload: EmailJobPayload) {
         totalPrice: data.totalPrice,
         changeSummary: data.changeSummary,
         dashboardUrl: data.dashboardUrl || `${resolveAppUrl()}/user/mybookings`,
+      });
+      break;
+
+    case "operator_booking_lifecycle":
+      emailContent = buildOperatorBookingLifecycleEmail({
+        stage: data.stage,
+        operatorName: data.operatorName,
+        bookingId: data.bookingId,
+        carName: data.carName || "Vehicle",
+        plateNumber: data.plateNumber,
+        branchName: data.branchName,
+        customerName: data.customerName || "Customer",
+        startDate: data.startDate,
+        endDate: data.endDate,
+        pickupTime: data.pickupTime,
+        returnTime: data.returnTime,
+        actualReturnTimestamp: data.actualReturnTimestamp,
+        fulfillmentType: data.fulfillmentType,
+        cancellationReason: data.cancellationReason,
+        changeSummary: data.changeSummary,
+        bookingUrl: data.bookingUrl || `${resolveAppUrl()}/operator/bookings`,
       });
       break;
 

@@ -17,7 +17,7 @@ import { revalidatePath } from "next/cache";
 import { getSession, getSupabase, requireRole } from "@/lib/auth";
 import { flashRedirect } from "@/lib/flash";
 import { sendMail } from "@/lib/mailer";
-import { siteUrl } from "@/lib/emails/booking";
+import { buildReviewSubmittedAdminEmail, siteUrl } from "@/lib/emails/templates";
 import {
   BUCKETS,
   getExtension,
@@ -183,10 +183,18 @@ export async function saveReviewAction(formData: FormData) {
     }
   }
 
+  const reviewMail = buildReviewSubmittedAdminEmail({
+    bookingId,
+    title,
+    text,
+    rating: stars,
+    adminUrl: siteUrl("/admin/review_list"),
+  });
   await sendMail({
     to: process.env.ADMIN_INBOX ?? process.env.SMTP_USER ?? "",
-    subject: `New review submitted (booking #${bookingId})`,
-    html: `<p><strong>${title}</strong></p><p>${text}</p><p>Rating: ${stars}/5</p><p><a href="${siteUrl("/admin/review_list")}">Open the review panel</a></p>`,
+    subject: reviewMail.subject,
+    html: reviewMail.html,
+    text: reviewMail.text,
   }).catch(() => undefined);
 
   revalidatePath("/");

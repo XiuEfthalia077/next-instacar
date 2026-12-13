@@ -1,12 +1,33 @@
 /**
- * HTML Email Templates for InstaCar.
+ * Unified Light- & Dark-Mode-Safe HTML Email Design System for InstaCar.
  *
- * Professional, brand-aligned (Yellow #ffcc00 on Dark #0d0d0d / #161616)
- * responsive transactional templates with plain-text versions.
- *
- * All emails share the same typography, layout shell, color scheme,
- * table structures, button styles, and footer branding.
+ * All transactional emails share a single responsive table-based shell
+ * (`buildInstaCarEmailLayout`, max-width 600px) with explicit light-mode
+ * surfaces, `@media (prefers-color-scheme: dark)` overrides, and Outlook
+ * `[data-ogsc]` / `[data-ogsb]` dark-mode selectors.
  */
+
+const DEFAULT_SITE_URL = "https://instacarbookings.com";
+
+function normalizeSiteUrl(raw?: string): string {
+  const trimmed = raw?.trim().replace(/\/+$/, "");
+  if (
+    !trimmed ||
+    trimmed === "https://instacar.vercel.app" ||
+    trimmed === "http://instacar.vercel.app" ||
+    trimmed === "https://www.instacarbookings.com"
+  ) {
+    return DEFAULT_SITE_URL;
+  }
+  return trimmed;
+}
+
+export const SITE_URL = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
+
+/** Builds an absolute application URL anchored to `SITE_URL`. */
+export function siteUrl(path: string): string {
+  return `${SITE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+}
 
 const SUPPORT_NUMBERS = "0991 590 7335 / 0917 554 0394";
 
@@ -19,64 +40,409 @@ export function escapeEmailHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export function emailWrapper({
-  heading,
-  subheading,
-  content,
-}: {
+function formatPhp(amount: number): string {
+  return Number(amount).toLocaleString("en-PH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shared Design System Primitives                                            */
+/* -------------------------------------------------------------------------- */
+
+export type EmailStatusTone =
+  | "booked"
+  | "confirmed"
+  | "ongoing"
+  | "completed"
+  | "cancelled"
+  | "rescheduled"
+  | "pending"
+  | "warning"
+  | "info";
+
+export type EmailCalloutTone = "gold" | "success" | "danger" | "info";
+
+const STATUS_PILL_STYLES: Record<
+  EmailStatusTone,
+  { className: string; bg: string; color: string; border: string }
+> = {
+  booked: {
+    className: "ic-pill-booked",
+    bg: "#FEF3C7",
+    color: "#92400E",
+    border: "#F59E0B",
+  },
+  pending: {
+    className: "ic-pill-booked",
+    bg: "#FEF3C7",
+    color: "#92400E",
+    border: "#F59E0B",
+  },
+  warning: {
+    className: "ic-pill-booked",
+    bg: "#FEF3C7",
+    color: "#92400E",
+    border: "#F59E0B",
+  },
+  confirmed: {
+    className: "ic-pill-confirmed",
+    bg: "#DCFCE7",
+    color: "#166534",
+    border: "#4ADE80",
+  },
+  ongoing: {
+    className: "ic-pill-ongoing",
+    bg: "#DBEAFE",
+    color: "#1E40AF",
+    border: "#60A5FA",
+  },
+  info: {
+    className: "ic-pill-ongoing",
+    bg: "#DBEAFE",
+    color: "#1E40AF",
+    border: "#60A5FA",
+  },
+  completed: {
+    className: "ic-pill-completed",
+    bg: "#FACC15",
+    color: "#0F172A",
+    border: "#EAB308",
+  },
+  cancelled: {
+    className: "ic-pill-cancelled",
+    bg: "#FEE2E2",
+    color: "#991B1B",
+    border: "#F87171",
+  },
+  rescheduled: {
+    className: "ic-pill-rescheduled",
+    bg: "#F3E8FF",
+    color: "#6B21A8",
+    border: "#C084FC",
+  },
+};
+
+const CALLOUT_STYLES: Record<
+  EmailCalloutTone,
+  { className: string; bg: string; border: string; accent: string; titleColor: string }
+> = {
+  gold: {
+    className: "ic-callout-gold",
+    bg: "#FFFBEB",
+    border: "#FDE68A",
+    accent: "#FACC15",
+    titleColor: "#92400E",
+  },
+  success: {
+    className: "ic-callout-success",
+    bg: "#F0FDF4",
+    border: "#BBF7D0",
+    accent: "#16A34A",
+    titleColor: "#166534",
+  },
+  danger: {
+    className: "ic-callout-danger",
+    bg: "#FEF2F2",
+    border: "#FECACA",
+    accent: "#DC2626",
+    titleColor: "#991B1B",
+  },
+  info: {
+    className: "ic-callout-info",
+    bg: "#EFF6FF",
+    border: "#BFDBFE",
+    accent: "#2563EB",
+    titleColor: "#1E40AF",
+  },
+};
+
+export interface InstaCarEmailLayoutOptions {
   heading: string;
   subheading?: string;
   content: string;
-}): string {
+  preheader?: string;
+}
+
+/**
+ * Shared responsive table-based email layout (`max-width: 600px`) with
+ * light-mode defaults and explicit `@media (prefers-color-scheme: dark)` +
+ * Outlook `[data-ogsc]` / `[data-ogsb]` dark-mode overrides.
+ */
+export function buildInstaCarEmailLayout({
+  heading,
+  subheading,
+  content,
+  preheader,
+}: InstaCarEmailLayoutOptions): string {
   const year = new Date().getFullYear();
   const safeHeading = escapeEmailHtml(heading);
   const safeSubheading = subheading ? escapeEmailHtml(subheading) : undefined;
+  const safePreheader = preheader ? escapeEmailHtml(preheader) : safeSubheading || safeHeading;
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
   <title>${safeHeading}</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      supported-color-schemes: light dark;
+    }
+    body, table, td, p, a, li {
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
+    }
+    table, td {
+      mso-table-lspace: 0pt;
+      mso-table-rspace: 0pt;
+    }
+    @media only screen and (max-width: 620px) {
+      .ic-outer-cell {
+        padding: 16px 10px !important;
+      }
+      .ic-header-cell {
+        padding: 24px 20px !important;
+      }
+      .ic-body-cell {
+        padding: 24px 20px !important;
+      }
+      .ic-footer-cell {
+        padding: 20px !important;
+      }
+      .ic-kv-cell {
+        padding: 16px !important;
+      }
+    }
+    @media (prefers-color-scheme: dark) {
+      body, .ic-outer, .ic-outer-cell {
+        background-color: #0B0F19 !important;
+      }
+      .ic-card {
+        background-color: #111827 !important;
+        border-color: #1F2937 !important;
+      }
+      .ic-header-cell {
+        background-color: #FACC15 !important;
+      }
+      .ic-header-eyebrow, .ic-header-title, .ic-header-sub {
+        color: #0F172A !important;
+      }
+      .ic-heading, .ic-value {
+        color: #F8FAFC !important;
+      }
+      .ic-body, .ic-text, .ic-list li {
+        color: #E2E8F0 !important;
+      }
+      .ic-muted, .ic-label {
+        color: #94A3B8 !important;
+      }
+      .ic-subcard, .ic-otp-box {
+        background-color: #0F172A !important;
+        border-color: #1F2937 !important;
+      }
+      .ic-otp-box {
+        border-color: #FACC15 !important;
+      }
+      .ic-divider, .ic-kv-row {
+        border-color: #1F2937 !important;
+      }
+      .ic-footer-cell {
+        background-color: #0F172A !important;
+        border-top-color: #1F2937 !important;
+        color: #94A3B8 !important;
+      }
+      .ic-accent-gold, .ic-link {
+        color: #FACC15 !important;
+      }
+      .ic-accent-success {
+        color: #4ADE80 !important;
+      }
+      .ic-accent-danger {
+        color: #FCA5A5 !important;
+      }
+      .ic-accent-info {
+        color: #93C5FD !important;
+      }
+      .ic-btn-primary {
+        background-color: #FACC15 !important;
+        color: #0F172A !important;
+      }
+      .ic-btn-outline {
+        background-color: #111827 !important;
+        border-color: #FACC15 !important;
+        color: #FACC15 !important;
+      }
+      .ic-callout-gold {
+        background-color: #1E1B0D !important;
+        border-color: #374151 !important;
+        border-left-color: #FACC15 !important;
+      }
+      .ic-callout-gold .ic-callout-title {
+        color: #FACC15 !important;
+      }
+      .ic-callout-success {
+        background-color: #092014 !important;
+        border-color: #14532D !important;
+        border-left-color: #22C55E !important;
+      }
+      .ic-callout-success .ic-callout-title {
+        color: #4ADE80 !important;
+      }
+      .ic-callout-danger {
+        background-color: #230B0F !important;
+        border-color: #7F1D1D !important;
+        border-left-color: #EF4444 !important;
+      }
+      .ic-callout-danger .ic-callout-title {
+        color: #FCA5A5 !important;
+      }
+      .ic-callout-info {
+        background-color: #0B192E !important;
+        border-color: #1E3A8A !important;
+        border-left-color: #60A5FA !important;
+      }
+      .ic-callout-info .ic-callout-title {
+        color: #93C5FD !important;
+      }
+      .ic-pill-booked {
+        background-color: #451A03 !important;
+        color: #FDE68A !important;
+        border-color: #D97706 !important;
+      }
+      .ic-pill-confirmed {
+        background-color: #052E16 !important;
+        color: #86EFAC !important;
+        border-color: #16A34A !important;
+      }
+      .ic-pill-ongoing {
+        background-color: #172554 !important;
+        color: #93C5FD !important;
+        border-color: #2563EB !important;
+      }
+      .ic-pill-completed {
+        background-color: #FACC15 !important;
+        color: #0F172A !important;
+        border-color: #EAB308 !important;
+      }
+      .ic-pill-cancelled {
+        background-color: #450A0A !important;
+        color: #FCA5A5 !important;
+        border-color: #DC2626 !important;
+      }
+      .ic-pill-rescheduled {
+        background-color: #2E1065 !important;
+        color: #DDD6FE !important;
+        border-color: #7C3AED !important;
+      }
+    }
+    /* Outlook Web / Mobile Dark Mode ([data-ogsc] text, [data-ogsb] background) */
+    [data-ogsb] .ic-outer, [data-ogsb] .ic-outer-cell { background-color: #0B0F19 !important; }
+    [data-ogsb] .ic-card { background-color: #111827 !important; border-color: #1F2937 !important; }
+    [data-ogsb] .ic-header-cell { background-color: #FACC15 !important; }
+    [data-ogsc] .ic-header-eyebrow, [data-ogsc] .ic-header-title, [data-ogsc] .ic-header-sub { color: #0F172A !important; }
+    [data-ogsc] .ic-heading, [data-ogsc] .ic-value { color: #F8FAFC !important; }
+    [data-ogsc] .ic-body, [data-ogsc] .ic-text, [data-ogsc] .ic-list li { color: #E2E8F0 !important; }
+    [data-ogsc] .ic-muted, [data-ogsc] .ic-label, [data-ogsc] .ic-footer-cell { color: #94A3B8 !important; }
+    [data-ogsb] .ic-subcard, [data-ogsb] .ic-otp-box, [data-ogsb] .ic-footer-cell { background-color: #0F172A !important; border-color: #1F2937 !important; }
+    [data-ogsb] .ic-otp-box { border-color: #FACC15 !important; }
+    [data-ogsc] .ic-accent-gold, [data-ogsc] .ic-link { color: #FACC15 !important; }
+    [data-ogsc] .ic-accent-success { color: #4ADE80 !important; }
+    [data-ogsc] .ic-accent-danger { color: #FCA5A5 !important; }
+    [data-ogsc] .ic-accent-info { color: #93C5FD !important; }
+    [data-ogsb] .ic-btn-primary { background-color: #FACC15 !important; }
+    [data-ogsc] .ic-btn-primary { color: #0F172A !important; }
+    [data-ogsb] .ic-btn-outline { background-color: #111827 !important; border-color: #FACC15 !important; }
+    [data-ogsc] .ic-btn-outline { color: #FACC15 !important; }
+    [data-ogsb] .ic-callout-gold { background-color: #1E1B0D !important; border-color: #374151 !important; border-left-color: #FACC15 !important; }
+    [data-ogsc] .ic-callout-gold .ic-callout-title { color: #FACC15 !important; }
+    [data-ogsb] .ic-callout-success { background-color: #092014 !important; border-color: #14532D !important; border-left-color: #22C55E !important; }
+    [data-ogsc] .ic-callout-success .ic-callout-title { color: #4ADE80 !important; }
+    [data-ogsb] .ic-callout-danger { background-color: #230B0F !important; border-color: #7F1D1D !important; border-left-color: #EF4444 !important; }
+    [data-ogsc] .ic-callout-danger .ic-callout-title { color: #FCA5A5 !important; }
+    [data-ogsb] .ic-callout-info { background-color: #0B192E !important; border-color: #1E3A8A !important; border-left-color: #60A5FA !important; }
+    [data-ogsc] .ic-callout-info .ic-callout-title { color: #93C5FD !important; }
+    [data-ogsb] .ic-pill-booked { background-color: #451A03 !important; border-color: #D97706 !important; }
+    [data-ogsc] .ic-pill-booked { color: #FDE68A !important; }
+    [data-ogsb] .ic-pill-confirmed { background-color: #052E16 !important; border-color: #16A34A !important; }
+    [data-ogsc] .ic-pill-confirmed { color: #86EFAC !important; }
+    [data-ogsb] .ic-pill-ongoing { background-color: #172554 !important; border-color: #2563EB !important; }
+    [data-ogsc] .ic-pill-ongoing { color: #93C5FD !important; }
+    [data-ogsb] .ic-pill-completed { background-color: #FACC15 !important; border-color: #EAB308 !important; }
+    [data-ogsc] .ic-pill-completed { color: #0F172A !important; }
+    [data-ogsb] .ic-pill-cancelled { background-color: #450A0A !important; border-color: #DC2626 !important; }
+    [data-ogsc] .ic-pill-cancelled { color: #FCA5A5 !important; }
+    [data-ogsb] .ic-pill-rescheduled { background-color: #2E1065 !important; border-color: #7C3AED !important; }
+    [data-ogsc] .ic-pill-rescheduled { color: #DDD6FE !important; }
+  </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #0d0d0d; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #ffffff; -webkit-font-smoothing: antialiased;">
-  <div style="background-color: #0d0d0d; width: 100%; padding: 32px 12px; box-sizing: border-box;">
-    <div style="max-width: 600px; margin: 0 auto; background-color: #161616; border-radius: 16px; overflow: hidden; border: 1px solid #282828; box-shadow: 0 12px 35px rgba(0,0,0,0.6);">
-      <!-- Brand Header -->
-      <div style="background: linear-gradient(135deg, #ffcc00 0%, #e6b800 100%); padding: 36px 24px; text-align: center;">
-        <p style="margin: 0 0 6px 0; font-size: 11px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: #1a1a1a;">
-          INSTACAR RENTAL SERVICE
-        </p>
-        <h1 style="margin: 0; font-size: 24px; font-weight: 900; color: #000000; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.2;">
-          ${safeHeading}
-        </h1>
-        ${
-          safeSubheading
-            ? `<p style="margin: 8px 0 0 0; font-size: 13px; font-weight: 700; color: #222222;">${safeSubheading}</p>`
-            : ""
-        }
-      </div>
-
-      <!-- Body Content -->
-      <div style="padding: 32px 28px; line-height: 1.65; color: #cccccc; font-size: 15px;">
-        ${content}
-
-        <!-- Unified Footer -->
-        <div style="margin-top: 36px; padding-top: 24px; border-top: 1px solid #282828; text-align: center; font-size: 12px; color: #777777; line-height: 1.6;">
-          <p style="margin: 0 0 8px 0;">
-            Need immediate assistance? Contact InstaCar at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>
-          </p>
-          <p style="margin: 0; text-transform: uppercase; letter-spacing: 0.5px; font-size: 11px; color: #555555;">
-            &copy; ${year} InstaCar Rental Service Philippines. All rights reserved.
-          </p>
-        </div>
-      </div>
-    </div>
+<body class="ic-outer" style="margin: 0; padding: 0; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #334155; -webkit-font-smoothing: antialiased;">
+  <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #F1F5F9;">
+    ${safePreheader}
   </div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ic-outer" style="width: 100%; background-color: #F1F5F9; border-collapse: collapse;">
+    <tr>
+      <td align="center" class="ic-outer-cell" style="padding: 32px 16px; background-color: #F1F5F9;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="ic-card" style="width: 100%; max-width: 600px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; border-collapse: separate; overflow: hidden;">
+          <!-- Brand Header -->
+          <tr>
+            <td align="center" class="ic-header-cell" style="background-color: #FACC15; padding: 28px 28px; text-align: center;">
+              <p class="ic-header-eyebrow" style="margin: 0 0 6px 0; font-size: 11px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; color: #0F172A;">
+                INSTACAR RENTAL SERVICE
+              </p>
+              <h1 class="ic-header-title" style="margin: 0; font-size: 22px; font-weight: 800; color: #0F172A; letter-spacing: -0.2px; line-height: 1.25;">
+                ${safeHeading}
+              </h1>
+              ${
+                safeSubheading
+                  ? `<p class="ic-header-sub" style="margin: 8px 0 0 0; font-size: 13px; font-weight: 600; color: #1E293B; line-height: 1.4;">${safeSubheading}</p>`
+                  : ""
+              }
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td class="ic-body-cell ic-body" style="padding: 28px 28px 24px 28px; font-size: 15px; line-height: 1.65; color: #334155;">
+              ${content}
+            </td>
+          </tr>
+
+          <!-- Unified Footer -->
+          <tr>
+            <td align="center" class="ic-footer-cell" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 22px 28px; text-align: center; font-size: 12px; line-height: 1.6; color: #64748B;">
+              <p class="ic-muted" style="margin: 0 0 6px 0; color: #64748B;">
+                Need immediate assistance? Contact InstaCar at <strong class="ic-heading" style="color: #0F172A;">${SUPPORT_NUMBERS}</strong>
+              </p>
+              <p class="ic-muted" style="margin: 0 0 6px 0; color: #64748B;">
+                <a href="${escapeEmailHtml(SITE_URL)}" target="_blank" class="ic-link" style="color: #92400E; font-weight: 600; text-decoration: none;">${escapeEmailHtml(SITE_URL)}</a>
+              </p>
+              <p class="ic-muted" style="margin: 0; font-size: 11px; letter-spacing: 0.4px; text-transform: uppercase; color: #64748B;">
+                &copy; ${year} InstaCar Rental Service Philippines. All rights reserved.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
 
+/** Backwards-compatible alias for `buildInstaCarEmailLayout`. */
+export function emailWrapper(options: InstaCarEmailLayoutOptions): string {
+  return buildInstaCarEmailLayout(options);
+}
+
+/** Table-based primary or secondary CTA button with high contrast in light & dark mode. */
 export function emailButton({
   href,
   label,
@@ -86,16 +452,155 @@ export function emailButton({
   label: string;
   outline?: boolean;
 }): string {
-  const style = outline
-    ? "display: inline-block; border: 2px solid #ffcc00; color: #ffcc00; background-color: transparent; font-weight: 800; font-size: 13px; padding: 13px 32px; border-radius: 12px; text-decoration: none; text-transform: uppercase; letter-spacing: 1px;"
-    : "display: inline-block; background-color: #ffcc00; color: #000000; font-weight: 800; font-size: 13px; padding: 14px 34px; border-radius: 12px; text-decoration: none; text-transform: uppercase; letter-spacing: 1px; box-shadow: 0 4px 15px rgba(255, 204, 0, 0.35);";
+  const safeHref = escapeEmailHtml(href);
+  const safeLabel = escapeEmailHtml(label);
+  const btnClass = outline ? "ic-btn-outline" : "ic-btn-primary";
+  const btnStyle = outline
+    ? "display: inline-block; background-color: #FFFFFF; border: 2px solid #0F172A; color: #0F172A; font-weight: 700; font-size: 13px; padding: 12px 28px; border-radius: 10px; text-decoration: none; letter-spacing: 0.4px;"
+    : "display: inline-block; background-color: #FACC15; border: 1px solid #EAB308; color: #0F172A; font-weight: 800; font-size: 13px; padding: 13px 30px; border-radius: 10px; text-decoration: none; letter-spacing: 0.4px;";
 
   return `
-  <div style="text-align: center; margin: 30px 0;">
-    <a href="${href}" target="_blank" style="${style}">
-      ${label}
-    </a>
-  </div>`;
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; margin: 24px 0 6px 0; border-collapse: collapse;">
+    <tr>
+      <td align="center" style="text-align: center;">
+        <a href="${safeHref}" target="_blank" class="${btnClass}" style="${btnStyle}">${safeLabel}</a>
+      </td>
+    </tr>
+  </table>`;
+}
+
+/** High-contrast, solid-background status pill for light & dark mode. */
+export function buildStatusPill(label: string, tone: EmailStatusTone): string {
+  const cfg = STATUS_PILL_STYLES[tone];
+  return `<span class="${cfg.className}" style="display: inline-block; background-color: ${cfg.bg}; color: ${cfg.color}; border: 1px solid ${cfg.border}; font-size: 12px; font-weight: 800; padding: 5px 14px; border-radius: 9999px; text-transform: uppercase; letter-spacing: 0.6px; line-height: 1.2;">${escapeEmailHtml(label)}</span>`;
+}
+
+export interface EmailKeyValueRow {
+  label: string;
+  value: string;
+  isHtml?: boolean;
+  accent?: "default" | "gold" | "success" | "danger" | "info";
+}
+
+/** Consistent table-based detail card with key-value rows. */
+export function buildKeyValueCard(
+  rows: EmailKeyValueRow[],
+  options?: {
+    headerHtml?: string;
+    totalRow?: { label: string; value: string };
+    footerHtml?: string;
+  },
+): string {
+  const accentClassMap = {
+    default: "ic-value",
+    gold: "ic-accent-gold",
+    success: "ic-accent-success",
+    danger: "ic-accent-danger",
+    info: "ic-accent-info",
+  } as const;
+
+  const accentColorMap = {
+    default: "#0F172A",
+    gold: "#92400E",
+    success: "#166534",
+    danger: "#991B1B",
+    info: "#1E40AF",
+  } as const;
+
+  const renderedRows = rows
+    .map((row, idx) => {
+      const accent = row.accent ?? "default";
+      const valClass = accentClassMap[accent];
+      const valColor = accentColorMap[accent];
+      const borderStyle =
+        idx < rows.length - 1 || options?.totalRow || options?.footerHtml
+          ? "border-bottom: 1px solid #E2E8F0;"
+          : "";
+      const safeVal = row.isHtml ? row.value : escapeEmailHtml(row.value);
+      return `
+        <tr>
+          <td class="ic-label ic-kv-row" style="padding: 10px 0; font-size: 13px; font-weight: 600; color: #64748B; text-align: left; vertical-align: top; ${borderStyle}">
+            ${escapeEmailHtml(row.label)}
+          </td>
+          <td class="${valClass} ic-kv-row" style="padding: 10px 0 10px 12px; font-size: 14px; font-weight: 700; color: ${valColor}; text-align: right; vertical-align: top; ${borderStyle}">
+            ${safeVal}
+          </td>
+        </tr>`;
+    })
+    .join("");
+
+  const totalRowHtml = options?.totalRow
+    ? `
+      <tr>
+        <td class="ic-heading" style="padding: 14px 0 2px 0; font-size: 15px; font-weight: 800; color: #0F172A; text-align: left;">
+          ${escapeEmailHtml(options.totalRow.label)}
+        </td>
+        <td class="ic-accent-gold" style="padding: 14px 0 2px 12px; font-size: 20px; font-weight: 900; color: #92400E; text-align: right;">
+          ${escapeEmailHtml(options.totalRow.value)}
+        </td>
+      </tr>`
+    : "";
+
+  return `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ic-subcard" style="width: 100%; margin: 20px 0; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; border-collapse: separate;">
+    <tr>
+      <td class="ic-kv-cell" style="padding: 18px 20px;">
+        ${options?.headerHtml ?? ""}
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse;">
+          ${renderedRows}
+          ${totalRowHtml}
+        </table>
+        ${options?.footerHtml ?? ""}
+      </td>
+    </tr>
+  </table>`;
+}
+
+/** Solid-surface callout box with a high-contrast left border. */
+export function buildCalloutBox({
+  title,
+  bodyHtml,
+  tone = "gold",
+}: {
+  title?: string;
+  bodyHtml: string;
+  tone?: EmailCalloutTone;
+}): string {
+  const cfg = CALLOUT_STYLES[tone];
+  return `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="${cfg.className}" style="width: 100%; margin: 20px 0; background-color: ${cfg.bg}; border: 1px solid ${cfg.border}; border-left: 4px solid ${cfg.accent}; border-radius: 10px; border-collapse: separate;">
+    <tr>
+      <td style="padding: 16px 18px;">
+        ${
+          title
+            ? `<p class="ic-callout-title" style="margin: 0 0 6px 0; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: ${cfg.titleColor};">${escapeEmailHtml(title)}</p>`
+            : ""
+        }
+        <div class="ic-text" style="font-size: 14px; line-height: 1.6; color: #334155;">
+          ${bodyHtml}
+        </div>
+      </td>
+    </tr>
+  </table>`;
+}
+
+function buildOtpDisplayBox(label: string, otp: string, expiresInMinutes: number): string {
+  return `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ic-otp-box" style="width: 100%; margin: 22px 0; background-color: #F8FAFC; border: 2px dashed #EAB308; border-radius: 12px; border-collapse: separate;">
+    <tr>
+      <td align="center" style="padding: 22px 18px; text-align: center;">
+        <span class="ic-muted" style="display: block; font-size: 11px; font-weight: 800; letter-spacing: 1.8px; text-transform: uppercase; color: #64748B;">
+          ${escapeEmailHtml(label)}
+        </span>
+        <div class="ic-heading" style="margin: 10px 0; font-family: 'Courier New', Courier, monospace; font-size: 36px; font-weight: 900; letter-spacing: 8px; color: #0F172A;">
+          ${escapeEmailHtml(otp)}
+        </div>
+        <span class="ic-muted" style="font-size: 12px; color: #64748B;">
+          Valid for <strong class="ic-heading" style="color: #0F172A;">${expiresInMinutes} minutes</strong>
+        </span>
+      </td>
+    </tr>
+  </table>`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -104,46 +609,44 @@ export function emailButton({
 
 export function buildWelcomeEmail({
   name,
-  loginUrl = "https://instacar.vercel.app/login",
+  loginUrl = siteUrl("/login"),
 }: {
   name: string;
   loginUrl?: string;
 }) {
-  const safeName = name || "Valued Customer";
+  const rawName = name || "Valued Customer";
+  const safeName = escapeEmailHtml(rawName);
 
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong style="color: #ffffff;">${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 20px 0;">
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 18px 0;">
       Welcome to <strong>InstaCar</strong>! We are thrilled to have you join our premier vehicle rental network. Whether you are traveling for business, planning a weekend getaway, or exploring the islands, we have the ideal ride ready for you.
     </p>
-
-    <div style="background-color: #1a1a1a; border-left: 4px solid #ffcc00; border-radius: 10px; padding: 20px 22px; margin: 24px 0;">
-      <h3 style="margin: 0 0 12px 0; font-size: 14px; color: #ffcc00; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
-        What you can do right now:
-      </h3>
-      <ul style="margin: 0; padding-left: 20px; color: #dddddd; font-size: 14px; line-height: 1.8;">
-        <li><strong>Browse Diverse Fleet:</strong> Sedans, SUVs, MPVs, and premium vans.</li>
-        <li><strong>Flexible Rentals:</strong> Hourly, daily, and long-term self-drive or with driver.</li>
-        <li><strong>Fast Bookings:</strong> Instant online checkout and reservation tracking.</li>
-        <li><strong>24/7 Road Support:</strong> Cleaned, inspected, and fully insured vehicles.</li>
-      </ul>
-    </div>
-
-    <p style="color: #cccccc; margin: 20px 0 0 0;">
+    ${buildCalloutBox({
+      title: "What you can do right now",
+      tone: "gold",
+      bodyHtml: `
+        <ul class="ic-list" style="margin: 4px 0 0 0; padding-left: 18px; color: #334155; font-size: 14px; line-height: 1.75;">
+          <li><strong>Browse Diverse Fleet:</strong> Sedans, SUVs, MPVs, and premium vans.</li>
+          <li><strong>Flexible Rentals:</strong> Hourly, daily, and long-term self-drive or with driver.</li>
+          <li><strong>Fast Bookings:</strong> Instant online checkout and reservation tracking.</li>
+          <li><strong>24/7 Road Support:</strong> Cleaned, inspected, and fully insured vehicles.</li>
+        </ul>`,
+    })}
+    <p class="ic-body" style="color: #334155; margin: 16px 0 0 0;">
       Click the button below to sign in to your dashboard, manage your profile, and rent your first vehicle.
     </p>
-
     ${emailButton({ href: loginUrl, label: "Explore Vehicles & Book" })}
   `;
 
   return {
     subject: "Welcome to InstaCar — Your Premium Rental Experience Awaits",
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Welcome to InstaCar!",
       subheading: "Your journey starts here",
       content,
     }),
-    text: `Hello ${safeName},\n\nWelcome to InstaCar! We are excited to have you join our rental community.\n\nSign in to book your first car: ${loginUrl}\n\n- The InstaCar Team`,
+    text: `Hello ${rawName},\n\nWelcome to InstaCar! We are excited to have you join our rental community.\n\nSign in to book your first car: ${loginUrl}\n\n- The InstaCar Team`,
   };
 }
 
@@ -162,7 +665,7 @@ export function buildBookingClientEmail({
   fulfillmentType,
   deliveryAddress,
   totalPrice,
-  dashboardUrl = "https://instacar.vercel.app/user/mybookings",
+  dashboardUrl = siteUrl("/user/mybookings"),
 }: {
   bookingId: number;
   name: string;
@@ -176,81 +679,46 @@ export function buildBookingClientEmail({
   totalPrice: number;
   dashboardUrl?: string;
 }) {
-  const safeName = name || "Customer";
+  const rawName = name || "Customer";
+  const safeName = escapeEmailHtml(rawName);
   const refCode = `BK-${bookingId}`;
-  const formattedTotal = Number(totalPrice).toLocaleString("en-PH", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const formattedTotal = formatPhp(totalPrice);
+
+  const rows: EmailKeyValueRow[] = [
+    { label: "Booking Reference", value: `#${refCode}`, accent: "gold" },
+    { label: "Status", value: buildStatusPill("Booked", "booked"), isHtml: true },
+    { label: "Selected Vehicle", value: carName },
+    { label: "Pickup Schedule", value: `${startDate} • ${pickupTime}` },
+    { label: "Return Schedule", value: `${endDate} • ${returnTime}` },
+    { label: "Fulfillment Type", value: fulfillmentType || "Pickup" },
+  ];
+
+  if (deliveryAddress) {
+    rows.push({ label: "Delivery Address", value: deliveryAddress });
+  }
 
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong style="color: #ffffff;">${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 20px 0;">
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
       Thank you for choosing InstaCar! We have successfully received your booking. Here are your reservation details:
     </p>
-
-    <div style="background-color: #1a1a1a; border: 1px solid #282828; border-radius: 14px; padding: 22px 24px; margin: 24px 0;">
-      <table style="width: 100%; border-collapse: collapse;">
-        <tr>
-          <td style="color: #888888; font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; padding: 8px 0; border-bottom: 1px solid #262626;">
-            Booking Reference
-          </td>
-          <td style="color: #ffcc00; font-size: 15px; font-weight: 800; text-align: right; padding: 8px 0; border-bottom: 1px solid #262626;">
-            #${refCode}
-          </td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 10px 0 4px 0;">Selected Vehicle</td>
-          <td style="color: #ffffff; font-size: 15px; font-weight: 800; text-align: right; padding: 10px 0 4px 0;">${carName}</td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 6px 0;">Pickup Schedule</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">${startDate} &bull; ${pickupTime}</td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 6px 0;">Return Schedule</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">${endDate} &bull; ${returnTime}</td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 6px 0;">Fulfillment Type</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">${fulfillmentType || "Pickup"}</td>
-        </tr>
-        ${
-          deliveryAddress
-            ? `
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 6px 0;">Delivery Address</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">${deliveryAddress}</td>
-        </tr>
-        `
-            : ""
-        }
-        <tr>
-          <td style="color: #ffffff; font-size: 15px; font-weight: 800; padding: 16px 0 0 0; border-top: 1px solid #262626;">
-            Total Price
-          </td>
-          <td style="color: #ffcc00; font-size: 22px; font-weight: 900; text-align: right; padding: 16px 0 0 0; border-top: 1px solid #262626;">
-            &#8369;${formattedTotal}
-          </td>
-        </tr>
-      </table>
-    </div>
-
-    <p style="color: #cccccc; font-size: 14px; margin: 20px 0 0 0;">
+    ${buildKeyValueCard(rows, {
+      totalRow: { label: "Total Price", value: `₱${formattedTotal}` },
+    })}
+    <p class="ic-body" style="color: #334155; font-size: 14px; margin: 16px 0 0 0;">
       Our team is currently reviewing your documents and preparing the vehicle. You can monitor your booking status and upload any additional requirements from your portal.
     </p>
-
     ${emailButton({ href: dashboardUrl, label: "Track Booking Details" })}
   `;
 
   return {
     subject: `Booking Confirmation #${refCode} — InstaCar`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Booking Received",
       subheading: `Reference Code: #${refCode}`,
       content,
     }),
-    text: `Hello ${safeName},\n\nYour booking #${refCode} for ${carName} from ${startDate} to ${endDate} has been recorded.\nTotal: PHP ${formattedTotal}\n\nTrack booking: ${dashboardUrl}`,
+    text: `Hello ${rawName},\n\nYour booking #${refCode} for ${carName} from ${startDate} to ${endDate} has been recorded.\nTotal: PHP ${formattedTotal}\n\nTrack booking: ${dashboardUrl}`,
   };
 }
 
@@ -264,7 +732,7 @@ export function buildBookingAdminEmail({
   endDate,
   bookingType,
   totalPrice,
-  adminUrl = "https://instacar.vercel.app/admin/bookings_online",
+  adminUrl = siteUrl("/admin/bookings_online"),
 }: {
   bookingId: number;
   customerName: string;
@@ -278,76 +746,42 @@ export function buildBookingAdminEmail({
   adminUrl?: string;
 }) {
   const refCode = `BK-${bookingId}`;
-  const formattedTotal = Number(totalPrice).toLocaleString("en-PH", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const formattedTotal = formatPhp(totalPrice);
+  const typeLabel = bookingType.toUpperCase();
+
+  const rows: EmailKeyValueRow[] = [
+    { label: "Booking Reference", value: `#${refCode}`, accent: "gold" },
+    { label: "Booking Type", value: buildStatusPill(typeLabel, "booked"), isHtml: true },
+    { label: "Customer Name", value: customerName },
+  ];
+
+  if (customerEmail) {
+    rows.push({
+      label: "Customer Email",
+      value: `<a href="mailto:${escapeEmailHtml(customerEmail)}" class="ic-link" style="color: #92400E; text-decoration: none;">${escapeEmailHtml(customerEmail)}</a>`,
+      isHtml: true,
+    });
+  }
+  if (customerPhone) {
+    rows.push({ label: "Customer Phone", value: customerPhone });
+  }
+  rows.push({ label: "Vehicle", value: carName });
+  rows.push({ label: "Schedule", value: `${startDate} to ${endDate}` });
 
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Admin Dispatch Notification</p>
-    <p style="color: #cccccc; margin: 0 0 20px 0;">
-      A new <strong>${bookingType.toUpperCase()}</strong> booking has been created in the InstaCar platform.
+    <p class="ic-heading" style="font-size: 17px; font-weight: 700; margin: 0 0 12px 0; color: #0F172A;">Admin Dispatch Notification</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      A new <strong>${escapeEmailHtml(typeLabel)}</strong> booking has been created in the InstaCar platform.
     </p>
-
-    <div style="background-color: #1a1a1a; border: 1px solid #282828; border-radius: 14px; padding: 22px 24px; margin: 24px 0;">
-      <table style="width: 100%; border-collapse: collapse;">
-        <tr>
-          <td style="color: #888888; font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; padding: 8px 0; border-bottom: 1px solid #262626;">
-            Booking Reference
-          </td>
-          <td style="color: #ffcc00; font-size: 15px; font-weight: 800; text-align: right; padding: 8px 0; border-bottom: 1px solid #262626;">
-            #${refCode}
-          </td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 10px 0 4px 0;">Customer Name</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 700; text-align: right; padding: 10px 0 4px 0;">${customerName}</td>
-        </tr>
-        ${
-          customerEmail
-            ? `
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 6px 0;">Customer Email</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">${customerEmail}</td>
-        </tr>
-        `
-            : ""
-        }
-        ${
-          customerPhone
-            ? `
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 6px 0;">Customer Phone</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">${customerPhone}</td>
-        </tr>
-        `
-            : ""
-        }
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 6px 0;">Vehicle</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 700; text-align: right; padding: 6px 0;">${carName}</td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 13px; padding: 6px 0;">Schedule</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">${startDate} to ${endDate}</td>
-        </tr>
-        <tr>
-          <td style="color: #ffffff; font-size: 15px; font-weight: 800; padding: 16px 0 0 0; border-top: 1px solid #262626;">
-            Total Price
-          </td>
-          <td style="color: #ffcc00; font-size: 22px; font-weight: 900; text-align: right; padding: 16px 0 0 0; border-top: 1px solid #262626;">
-            &#8369;${formattedTotal}
-          </td>
-        </tr>
-      </table>
-    </div>
-
+    ${buildKeyValueCard(rows, {
+      totalRow: { label: "Total Price", value: `₱${formattedTotal}` },
+    })}
     ${emailButton({ href: adminUrl, label: "View in Admin Dashboard" })}
   `;
 
   return {
-    subject: `[Admin Alert] New ${bookingType.toUpperCase()} Booking #${refCode} — ${customerName}`,
-    html: emailWrapper({
+    subject: `[Admin Alert] New ${typeLabel} Booking #${refCode} — ${customerName}`,
+    html: buildInstaCarEmailLayout({
       heading: "New Booking Alert",
       subheading: `Reference #${refCode}`,
       content,
@@ -369,38 +803,27 @@ export function buildOtpEmail({
   expiresInMinutes?: number;
   name?: string;
 }) {
-  const greeting = name ? `Hello <strong style="color: #ffffff;">${name}</strong>,` : "Hello,";
+  const greeting = name
+    ? `Hello <strong class="ic-heading" style="color: #0F172A;">${escapeEmailHtml(name)}</strong>,`
+    : "Hello,";
 
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">${greeting}</p>
-    <p style="color: #cccccc; margin: 0 0 20px 0;">
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">${greeting}</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
       We received a request to reset your InstaCar account password. Use the 6-digit verification code below to complete the reset process:
     </p>
-
-    <!-- OTP Display Box -->
-    <div style="background-color: #121212; border: 2px dashed #ffcc00; border-radius: 14px; padding: 26px 20px; margin: 26px 0; text-align: center;">
-      <span style="font-size: 12px; font-weight: 800; color: #888888; text-transform: uppercase; letter-spacing: 2px; display: block;">
-        YOUR ONE-TIME PASSCODE (OTP)
-      </span>
-      <div style="font-size: 38px; font-weight: 900; letter-spacing: 8px; color: #ffcc00; margin: 12px 0; font-family: 'Courier New', Courier, monospace;">
-        ${otp}
-      </div>
-      <span style="font-size: 12px; color: #999999;">
-        Valid for <strong style="color: #ffffff;">${expiresInMinutes} minutes</strong>
-      </span>
-    </div>
-
-    <!-- Security Warning -->
-    <div style="background-color: #1a1a1a; border-left: 4px solid #ef4444; border-radius: 8px; padding: 14px 18px; margin: 24px 0;">
-      <p style="margin: 0; font-size: 13px; color: #fca5a5; line-height: 1.5;">
-        <strong>Security Notice:</strong> Never share this OTP with anyone. InstaCar staff will never ask for your code. If you did not make this request, you can safely ignore this email.
-      </p>
-    </div>
+    ${buildOtpDisplayBox("Your One-Time Passcode (OTP)", otp, expiresInMinutes)}
+    ${buildCalloutBox({
+      title: "Security Notice",
+      tone: "danger",
+      bodyHtml:
+        "Never share this OTP with anyone. InstaCar staff will never ask for your code. If you did not make this request, you can safely ignore this email.",
+    })}
   `;
 
   return {
     subject: `Your InstaCar Password Reset Code: ${otp}`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Password Reset Code",
       subheading: "One-Time Verification Passcode",
       content,
@@ -422,36 +845,34 @@ export function buildInquiryUserEmail({
   subject: string;
   message: string;
 }) {
-  const safeName = name || "Customer";
+  const rawName = name || "Customer";
+  const safeName = escapeEmailHtml(rawName);
+  const safeSubject = escapeEmailHtml(subject);
+  const safeMessage = escapeEmailHtml(message);
 
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong style="color: #ffffff;">${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 20px 0;">
-      Thank you for reaching out to InstaCar Philippines! We have received your inquiry regarding <strong>&ldquo;${subject}&rdquo;</strong>.
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      Thank you for reaching out to InstaCar Philippines! We have received your inquiry regarding <strong>&ldquo;${safeSubject}&rdquo;</strong>.
     </p>
-
-    <div style="background-color: #1a1a1a; border-left: 4px solid #ffcc00; border-radius: 10px; padding: 20px 22px; margin: 24px 0;">
-      <span style="color: #ffcc00; font-size: 12px; text-transform: uppercase; font-weight: 800; letter-spacing: 1px; display: block; margin-bottom: 8px;">
-        Summary of your message:
-      </span>
-      <p style="color: #e5e5e5; font-style: italic; margin: 0; line-height: 1.6; font-size: 14px;">
-        &ldquo;${message}&rdquo;
-      </p>
-    </div>
-
-    <p style="color: #cccccc; font-size: 14px; margin: 20px 0 0 0;">
-      Our support team typically responds within <strong>2 to 4 business hours</strong> (8:00 AM – 8:00 PM PHT). For urgent dispatch requests, feel free to call our direct hotline at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
+    ${buildCalloutBox({
+      title: "Summary of your message",
+      tone: "gold",
+      bodyHtml: `<p style="margin: 0; font-style: italic; white-space: pre-wrap;">&ldquo;${safeMessage}&rdquo;</p>`,
+    })}
+    <p class="ic-body" style="color: #334155; font-size: 14px; margin: 16px 0 0 0;">
+      Our support team typically responds within <strong>2 to 4 business hours</strong> (8:00 AM – 8:00 PM PHT). For urgent dispatch requests, feel free to call our direct hotline at <strong class="ic-heading" style="color: #0F172A;">${SUPPORT_NUMBERS}</strong>.
     </p>
   `;
 
   return {
     subject: `We've Received Your Inquiry — InstaCar Support`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Inquiry Received",
       subheading: "Thank you for contacting us",
       content,
     }),
-    text: `Hello ${safeName},\n\nWe have received your inquiry: "${subject}". Our team will respond shortly.\nFor urgent inquiries, contact InstaCar at ${SUPPORT_NUMBERS}.\n\nThank you for choosing InstaCar!`,
+    text: `Hello ${rawName},\n\nWe have received your inquiry: "${subject}". Our team will respond shortly.\nFor urgent inquiries, contact InstaCar at ${SUPPORT_NUMBERS}.\n\nThank you for choosing InstaCar!`,
   };
 }
 
@@ -468,52 +889,43 @@ export function buildInquiryAdminEmail({
   message: string;
   createdAt?: string;
 }) {
+  const safeName = escapeEmailHtml(name);
+  const safeEmail = escapeEmailHtml(email);
+  const safeMessage = escapeEmailHtml(message);
+
+  const rows: EmailKeyValueRow[] = [
+    { label: "Sender Name", value: name },
+    {
+      label: "Sender Email",
+      value: `<a href="mailto:${safeEmail}" class="ic-link" style="color: #92400E; text-decoration: none;">${safeEmail}</a>`,
+      isHtml: true,
+    },
+    { label: "Subject", value: subject },
+    { label: "Received At", value: createdAt },
+  ];
+
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">New Website Inquiry</p>
-    <p style="color: #cccccc; margin: 0 0 20px 0;">
+    <p class="ic-heading" style="font-size: 17px; font-weight: 700; margin: 0 0 12px 0; color: #0F172A;">New Website Inquiry</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
       A customer has submitted a new inquiry through the landing page contact form.
     </p>
-
-    <div style="background-color: #1a1a1a; border: 1px solid #282828; border-radius: 14px; padding: 22px 24px; margin: 24px 0;">
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
-        <tr>
-          <td style="color: #888888; font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; padding: 6px 0;">Sender Name</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 700; text-align: right; padding: 6px 0;">${name}</td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; padding: 6px 0;">Sender Email</td>
-          <td style="color: #ffcc00; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">
-            <a href="mailto:${email}" style="color: #ffcc00; text-decoration: none;">${email}</a>
-          </td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; padding: 6px 0;">Subject</td>
-          <td style="color: #ffffff; font-size: 14px; font-weight: 600; text-align: right; padding: 6px 0;">${subject}</td>
-        </tr>
-        <tr>
-          <td style="color: #888888; font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; padding: 6px 0;">Received At</td>
-          <td style="color: #ffffff; font-size: 13px; font-weight: 500; text-align: right; padding: 6px 0;">${createdAt}</td>
-        </tr>
-      </table>
-
-      <div style="border-top: 1px solid #282828; padding-top: 14px;">
-        <span style="color: #888888; font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; display: block; margin-bottom: 8px;">
-          Message Content:
-        </span>
-        <div style="background-color: #121212; border: 1px solid #222222; padding: 14px 16px; border-radius: 8px; color: #ffffff; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">
-          ${message}
-        </div>
-      </div>
-    </div>
-
-    ${emailButton({ href: `mailto:${email}?subject=Re: ${encodeURIComponent(subject)}`, label: "Reply via Email" })}
+    ${buildKeyValueCard(rows)}
+    ${buildCalloutBox({
+      title: "Message Content",
+      tone: "info",
+      bodyHtml: `<p style="margin: 0; white-space: pre-wrap;">${safeMessage}</p>`,
+    })}
+    ${emailButton({
+      href: `mailto:${email}?subject=Re: ${encodeURIComponent(subject)}`,
+      label: "Reply via Email",
+    })}
   `;
 
   return {
     subject: `[Website Inquiry] ${subject} — from ${name}`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Customer Inquiry",
-      subheading: `From ${name} (${email})`,
+      subheading: `From ${safeName} (${safeEmail})`,
       content,
     }),
     text: `New website inquiry from ${name} (${email}):\nSubject: ${subject}\n\n${message}`,
@@ -547,18 +959,7 @@ export function buildEmailVerificationEmail({
     : "Thank you for registering with InstaCar! Please verify your active email address to complete your registration and access your account.";
 
   const otpBlock = otp
-    ? `
-    <div style="background-color: #121212; border: 2px dashed #ffcc00; border-radius: 14px; padding: 22px 20px; margin: 22px 0; text-align: center;">
-      <span style="font-size: 12px; font-weight: 800; color: #888888; text-transform: uppercase; letter-spacing: 2px; display: block;">
-        EMAIL VERIFICATION CODE
-      </span>
-      <div style="font-size: 36px; font-weight: 900; letter-spacing: 8px; color: #ffcc00; margin: 10px 0; font-family: 'Courier New', Courier, monospace;">
-        ${escapeEmailHtml(otp)}
-      </div>
-      <span style="font-size: 12px; color: #999999;">
-        Valid for <strong style="color: #ffffff;">${expiresInMinutes} minutes</strong>
-      </span>
-    </div>`
+    ? buildOtpDisplayBox("Email Verification Code", otp, expiresInMinutes)
     : "";
 
   const buttonBlock = verificationUrl
@@ -569,12 +970,12 @@ export function buildEmailVerificationEmail({
     : "";
 
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">${intro}</p>
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">${escapeEmailHtml(intro)}</p>
     ${otpBlock}
     ${buttonBlock}
-    <p style="color: #999999; font-size: 13px; margin: 16px 0 0 0;">
-      Unverified email addresses cannot log in to InstaCar. If you did not request this, you can safely ignore this message or contact us at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
+    <p class="ic-muted" style="color: #64748B; font-size: 13px; margin: 16px 0 0 0;">
+      Unverified email addresses cannot log in to InstaCar. If you did not request this, you can safely ignore this message or contact us at <strong class="ic-heading" style="color: #0F172A;">${SUPPORT_NUMBERS}</strong>.
     </p>
   `;
 
@@ -582,7 +983,7 @@ export function buildEmailVerificationEmail({
     subject: isEmailChange
       ? "InstaCar — Verify Your New Email Address"
       : "InstaCar — Verify Your Email Address",
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: title,
       subheading,
       content,
@@ -593,27 +994,28 @@ export function buildEmailVerificationEmail({
 
 export function buildAccountApprovedEmail({
   name,
-  loginUrl = "https://www.instacarbookings.com/login",
+  loginUrl = siteUrl("/login"),
 }: {
   name: string;
   loginUrl?: string;
 }) {
   const safeName = escapeEmailHtml(name || "Valued Customer");
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
-      Great news! Your InstaCar account and verification documents are now <strong style="color: #34d399;">VERIFIED / APPROVED</strong>.
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      Great news! Your InstaCar account and verification documents are now <strong class="ic-accent-success" style="color: #166534;">VERIFIED / APPROVED</strong>.
     </p>
-    <div style="background-color: #1a1a1a; border-left: 4px solid #10b981; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0; color: #dddddd; font-size: 14px;">
-        Your 2 Valid IDs and Proof of Billing are verified on file. You can now proceed with online vehicle bookings anytime without re-uploading your identity documents.
-      </p>
-    </div>
+    ${buildCalloutBox({
+      title: "Verification Complete",
+      tone: "success",
+      bodyHtml:
+        "Your 2 Valid IDs and Proof of Billing are verified on file. You can now proceed with online vehicle bookings anytime without re-uploading your identity documents.",
+    })}
     ${emailButton({ href: loginUrl, label: "Book a Vehicle Now" })}
   `;
   return {
     subject: "InstaCar — Your Account Has Been Verified / Approved!",
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Account Verified / Approved",
       subheading: "You are now verified to rent with InstaCar",
       content,
@@ -625,7 +1027,7 @@ export function buildAccountApprovedEmail({
 export function buildAccountRejectedEmail({
   name,
   remarks,
-  documentsUrl = "https://www.instacarbookings.com/user/profile?tab=documents",
+  documentsUrl = siteUrl("/user/profile?tab=documents"),
 }: {
   name: string;
   remarks?: string | null;
@@ -635,24 +1037,23 @@ export function buildAccountRejectedEmail({
   const rawRemarks = remarks || "One or more submitted documents require a clearer copy.";
   const safeRemarks = escapeEmailHtml(rawRemarks);
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
       Our verification team reviewed your account documents and found an issue that requires your attention before we can approve your account.
     </p>
-    <div style="background-color: #1a1a1a; border-left: 4px solid #f43f5e; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0 0 6px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #fb7185; font-weight: 800;">
-        Admin Remarks
-      </p>
-      <p style="margin: 0; color: #ffffff; font-size: 14px;">${safeRemarks}</p>
-    </div>
-    <p style="color: #cccccc; margin: 0 0 12px 0;">
+    ${buildCalloutBox({
+      title: "Admin Remarks",
+      tone: "danger",
+      bodyHtml: `<p style="margin: 0;">${safeRemarks}</p>`,
+    })}
+    <p class="ic-body" style="color: #334155; margin: 0 0 12px 0;">
       You can log in to your account and replace the flagged document(s) under <strong>My Documents</strong>.
     </p>
     ${emailButton({ href: documentsUrl, label: "Update My Documents" })}
   `;
   return {
     subject: "InstaCar — Action Required on Your Account Verification",
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Verification Action Required",
       subheading: "Please review admin remarks and re-upload",
       content,
@@ -665,7 +1066,7 @@ export function buildDocumentReplacementEmail({
   name,
   documentLabel,
   remarks,
-  documentsUrl = "https://www.instacarbookings.com/user/profile?tab=documents",
+  documentsUrl = siteUrl("/user/profile?tab=documents"),
 }: {
   name: string;
   documentLabel: string;
@@ -677,21 +1078,20 @@ export function buildDocumentReplacementEmail({
   const rawRemarks = remarks || "Please upload a clearer, readable copy of this document.";
   const safeRemarks = escapeEmailHtml(rawRemarks);
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
-      Your submitted document (<strong>${safeDocLabel}</strong>) was marked as <strong style="color: #fb7185;">REJECTED / FOR REPLACEMENT</strong>.
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      Your submitted document (<strong>${safeDocLabel}</strong>) was marked as <strong class="ic-accent-danger" style="color: #991B1B;">REJECTED / FOR REPLACEMENT</strong>.
     </p>
-    <div style="background-color: #1a1a1a; border-left: 4px solid #f43f5e; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0 0 6px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #fb7185; font-weight: 800;">
-        Admin Remark
-      </p>
-      <p style="margin: 0; color: #ffffff; font-size: 14px;">${safeRemarks}</p>
-    </div>
+    ${buildCalloutBox({
+      title: "Admin Remark",
+      tone: "danger",
+      bodyHtml: `<p style="margin: 0;">${safeRemarks}</p>`,
+    })}
     ${emailButton({ href: documentsUrl, label: "Replace / Re-upload Document" })}
   `;
   return {
     subject: `InstaCar — Document Replacement Requested (${documentLabel})`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Document Replacement Needed",
       subheading: `${documentLabel} • Rejected / For Replacement`,
       content,
@@ -704,7 +1104,7 @@ export function buildDocumentReuploadedCustomerEmail({
   name,
   documentLabel,
   version,
-  documentsUrl = "https://www.instacarbookings.com/user/profile?tab=documents",
+  documentsUrl = siteUrl("/user/profile?tab=documents"),
 }: {
   name: string;
   documentLabel: string;
@@ -715,20 +1115,20 @@ export function buildDocumentReuploadedCustomerEmail({
   const safeDocLabel = escapeEmailHtml(documentLabel || "Verification Document");
   const versionText = version ? ` (Revision v${version})` : "";
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
-      We have received your updated document for <strong>${safeDocLabel}${escapeEmailHtml(versionText)}</strong>. Its verification status is now <strong style="color: #fbbf24;">PENDING REVIEW</strong>.
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      We have received your updated document for <strong>${safeDocLabel}${escapeEmailHtml(versionText)}</strong>. Its verification status is now ${buildStatusPill("Pending Review", "pending")}.
     </p>
-    <div style="background-color: #1a1a1a; border-left: 4px solid #ffcc00; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0; color: #dddddd; font-size: 14px;">
-        Our verification team has been notified and will review your new submission shortly. For faster verification, please contact us at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
-      </p>
-    </div>
+    ${buildCalloutBox({
+      title: "Next Steps",
+      tone: "gold",
+      bodyHtml: `Our verification team has been notified and will review your new submission shortly. For faster verification, please contact us at <strong class="ic-heading" style="color: #0F172A;">${SUPPORT_NUMBERS}</strong>.`,
+    })}
     ${emailButton({ href: documentsUrl, label: "View My Documents" })}
   `;
   return {
     subject: `InstaCar — Document Re-uploaded (${documentLabel})`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Document Received",
       subheading: `${documentLabel} • Pending Review`,
       content,
@@ -743,7 +1143,7 @@ export function buildDocumentReuploadedAdminEmail({
   userId,
   documentLabel,
   version,
-  adminUrl = "https://www.instacarbookings.com/admin/users?role=user",
+  adminUrl = siteUrl("/admin/users?role=user"),
 }: {
   customerName: string;
   customerEmail?: string | null;
@@ -753,24 +1153,39 @@ export function buildDocumentReuploadedAdminEmail({
   adminUrl?: string;
 }) {
   const safeCustomer = escapeEmailHtml(customerName || "Customer");
-  const safeDocLabel = escapeEmailHtml(documentLabel || "Verification Document");
   const versionText = version ? `v${version}` : "Updated";
+
+  const rows: EmailKeyValueRow[] = [
+    {
+      label: "Customer",
+      value: `${customerName || "Customer"}${userId ? ` (ID #${userId})` : ""}`,
+    },
+  ];
+  if (customerEmail) {
+    rows.push({ label: "Email", value: customerEmail });
+  }
+  rows.push({
+    label: "Document",
+    value: `${documentLabel || "Verification Document"} (${versionText})`,
+    accent: "gold",
+  });
+  rows.push({
+    label: "Status",
+    value: buildStatusPill("Pending Review", "pending"),
+    isHtml: true,
+  });
+
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Document Re-upload Notification</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
+    <p class="ic-heading" style="font-size: 17px; font-weight: 700; margin: 0 0 12px 0; color: #0F172A;">Document Re-upload Notification</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
       <strong>${safeCustomer}</strong> has re-uploaded a verification document and is awaiting admin/staff review.
     </p>
-    <div style="background-color: #1a1a1a; border: 1px solid #282828; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Customer:</strong> ${safeCustomer}${userId ? ` (ID #${userId})` : ""}</p>
-      ${customerEmail ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Email:</strong> ${escapeEmailHtml(customerEmail)}</p>` : ""}
-      <p style="margin: 4px 0; color: #ffcc00; font-size: 13px;"><strong>Document:</strong> ${safeDocLabel} (${escapeEmailHtml(versionText)})</p>
-      <p style="margin: 4px 0; color: #fbbf24; font-size: 13px;"><strong>Status:</strong> PENDING REVIEW</p>
-    </div>
+    ${buildKeyValueCard(rows)}
     ${emailButton({ href: adminUrl, label: "Review Document in Admin" })}
   `;
   return {
     subject: `[Admin Alert] Document Re-uploaded — ${customerName || "Customer"} (${documentLabel})`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Document Re-uploaded",
       subheading: `${documentLabel} • Action Needed`,
       content,
@@ -790,7 +1205,7 @@ export function buildBookingPendingVerificationEmail({
   fulfillmentType,
   deliveryAddress,
   totalAmount,
-  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
+  dashboardUrl = siteUrl("/user/mybookings"),
 }: {
   name: string;
   bookingId: number;
@@ -805,31 +1220,39 @@ export function buildBookingPendingVerificationEmail({
   dashboardUrl?: string;
 }) {
   const safeName = escapeEmailHtml(name || "Valued Customer");
-  const safeCar = escapeEmailHtml(carName || "Vehicle");
   const scheduleStart = pickupTime ? `${startDate} • ${pickupTime}` : startDate;
   const scheduleEnd = returnTime ? `${endDate} • ${returnTime}` : endDate;
+
+  const rows: EmailKeyValueRow[] = [
+    { label: "Booking ID", value: `#BK-${bookingId}`, accent: "gold" },
+    { label: "Status", value: buildStatusPill("Pending Verification", "pending"), isHtml: true },
+    { label: "Vehicle", value: carName || "Vehicle" },
+    { label: "Pick-up", value: scheduleStart },
+    { label: "Return", value: scheduleEnd },
+  ];
+  if (fulfillmentType) {
+    rows.push({ label: "Fulfillment", value: fulfillmentType });
+  }
+  if (deliveryAddress) {
+    rows.push({ label: "Location", value: deliveryAddress });
+  }
+
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
       <strong>BOOKING SUBMITTED SUCCESSFULLY!</strong> Your booking (<strong>#BK-${bookingId}</strong>) and submitted requirements are currently under review by our staff.
     </p>
-    <div style="background-color: #1a1a1a; border: 1px solid #282828; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0 0 8px 0; color: #ffcc00; font-weight: 800; font-size: 14px;">${safeCar}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Pick-up:</strong> ${escapeEmailHtml(scheduleStart)}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Return:</strong> ${escapeEmailHtml(scheduleEnd)}</p>
-      ${fulfillmentType ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Fulfillment:</strong> ${escapeEmailHtml(fulfillmentType)}</p>` : ""}
-      ${deliveryAddress ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Location:</strong> ${escapeEmailHtml(deliveryAddress)}</p>` : ""}
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Total Rental Amount:</strong> ₱${Number(totalAmount).toLocaleString("en-PH", { minimumFractionDigits: 2 })}</p>
-      <p style="margin: 4px 0; color: #fbbf24; font-size: 13px;"><strong>Status:</strong> PENDING VERIFICATION</p>
-    </div>
-    <p style="color: #cccccc; font-size: 13px;">
-      Please wait for our staff to verify your documents and payment and confirm your booking. For faster confirmation, please contact us: <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
+    ${buildKeyValueCard(rows, {
+      totalRow: { label: "Total Rental Amount", value: `₱${formatPhp(totalAmount)}` },
+    })}
+    <p class="ic-body" style="color: #334155; font-size: 13px; margin: 16px 0 0 0;">
+      Please wait for our staff to verify your documents and payment and confirm your booking. For faster confirmation, please contact us: <strong class="ic-heading" style="color: #0F172A;">${SUPPORT_NUMBERS}</strong>.
     </p>
     ${emailButton({ href: dashboardUrl, label: "Track Booking Status" })}
   `;
   return {
     subject: `InstaCar — Booking #BK-${bookingId} Submitted (Pending Verification)`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Booking Submitted",
       subheading: `Reference #BK-${bookingId} • Pending Verification`,
       content,
@@ -845,7 +1268,7 @@ export function buildBookingConfirmedByStaffEmail({
   startDate,
   endDate,
   fulfillmentType,
-  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
+  dashboardUrl = siteUrl("/user/mybookings"),
 }: {
   name: string;
   bookingId: number;
@@ -856,26 +1279,29 @@ export function buildBookingConfirmedByStaffEmail({
   dashboardUrl?: string;
 }) {
   const safeName = escapeEmailHtml(name || "Valued Customer");
-  const safeCar = escapeEmailHtml(carName || "Vehicle");
+
+  const rows: EmailKeyValueRow[] = [
+    { label: "Booking ID", value: `#BK-${bookingId}`, accent: "gold" },
+    { label: "Status", value: buildStatusPill("Confirmed", "confirmed"), isHtml: true },
+    { label: "Vehicle", value: carName || "Vehicle" },
+    { label: "Rental Period", value: `${startDate} to ${endDate}` },
+    { label: "Fulfillment", value: fulfillmentType },
+  ];
+
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
-      Your booking <strong style="color: #34d399;">#BK-${bookingId}</strong> has been verified and <strong>CONFIRMED</strong> by our staff!
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      Your booking <strong class="ic-accent-success" style="color: #166534;">#BK-${bookingId}</strong> has been verified and <strong>CONFIRMED</strong> by our staff!
     </p>
-    <div style="background-color: #1a1a1a; border-left: 4px solid #10b981; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0 0 8px 0; color: #ffcc00; font-weight: 800; font-size: 14px;">${safeCar}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Rental Period:</strong> ${escapeEmailHtml(startDate)} to ${escapeEmailHtml(endDate)}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Fulfillment:</strong> ${escapeEmailHtml(fulfillmentType)}</p>
-      <p style="margin: 4px 0; color: #34d399; font-size: 13px;"><strong>Status:</strong> CONFIRMED</p>
-    </div>
-    <p style="color: #cccccc; font-size: 13px;">
-      Need any adjustments or delivery coordination? Reach us anytime at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
+    ${buildKeyValueCard(rows)}
+    <p class="ic-body" style="color: #334155; font-size: 13px; margin: 16px 0 0 0;">
+      Need any adjustments or delivery coordination? Reach us anytime at <strong class="ic-heading" style="color: #0F172A;">${SUPPORT_NUMBERS}</strong>.
     </p>
     ${emailButton({ href: dashboardUrl, label: "View Booking Details" })}
   `;
   return {
     subject: `InstaCar — Booking #BK-${bookingId} Confirmed!`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Booking Confirmed",
       subheading: `Reference #BK-${bookingId} • Ready for Your Trip`,
       content,
@@ -892,7 +1318,7 @@ export function buildPaymentReceivedEmail({
   referenceNumber,
   remainingBalance,
   notes,
-  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
+  dashboardUrl = siteUrl("/user/mybookings"),
 }: {
   name: string;
   bookingId: number;
@@ -904,35 +1330,38 @@ export function buildPaymentReceivedEmail({
   dashboardUrl?: string;
 }) {
   const safeName = escapeEmailHtml(name || "Valued Customer");
-  const formattedAmount = Number(amount).toLocaleString("en-PH", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const formattedAmount = formatPhp(amount);
   const formattedRemaining =
     remainingBalance !== undefined && remainingBalance !== null
-      ? Number(remainingBalance).toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })
+      ? formatPhp(remainingBalance)
       : null;
 
+  const rows: EmailKeyValueRow[] = [
+    { label: "Booking ID", value: `#BK-${bookingId}`, accent: "gold" },
+    { label: "Amount Received", value: `₱${formattedAmount}`, accent: "success" },
+    { label: "Payment Method", value: paymentMethod },
+  ];
+  if (referenceNumber) {
+    rows.push({ label: "Reference #", value: referenceNumber });
+  }
+  if (formattedRemaining !== null) {
+    rows.push({ label: "Remaining Balance", value: `₱${formattedRemaining}`, accent: "gold" });
+  }
+  if (notes) {
+    rows.push({ label: "Notes", value: notes });
+  }
+
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
-      We have received and recorded your payment for booking <strong style="color: #34d399;">#BK-${bookingId}</strong>.
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      We have received and recorded your payment for booking <strong class="ic-accent-success" style="color: #166534;">#BK-${bookingId}</strong>.
     </p>
-    <div style="background-color: #1a1a1a; border-left: 4px solid #10b981; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 4px 0; color: #34d399; font-size: 18px; font-weight: 900;">₱${formattedAmount} Received</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Payment Method:</strong> ${escapeEmailHtml(paymentMethod)}</p>
-      ${referenceNumber ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Reference #:</strong> ${escapeEmailHtml(referenceNumber)}</p>` : ""}
-      ${formattedRemaining !== null ? `<p style="margin: 4px 0; color: #ffcc00; font-size: 13px;"><strong>Remaining Balance:</strong> ₱${formattedRemaining}</p>` : ""}
-      ${notes ? `<p style="margin: 6px 0 0 0; color: #aaaaaa; font-size: 12px;"><strong>Notes:</strong> ${escapeEmailHtml(notes)}</p>` : ""}
-    </div>
+    ${buildKeyValueCard(rows)}
     ${emailButton({ href: dashboardUrl, label: "View Payment & Booking" })}
   `;
   return {
     subject: `InstaCar — Payment Received for Booking #BK-${bookingId}`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Payment Received",
       subheading: `Reference #BK-${bookingId}`,
       content,
@@ -946,7 +1375,7 @@ export function buildPaymentIssueEmail({
   bookingId,
   issueRemarks,
   carName,
-  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
+  dashboardUrl = siteUrl("/user/mybookings"),
 }: {
   name: string;
   bookingId: number;
@@ -955,28 +1384,29 @@ export function buildPaymentIssueEmail({
   dashboardUrl?: string;
 }) {
   const safeName = escapeEmailHtml(name || "Valued Customer");
-  const rawRemarks = issueRemarks || "We could not verify your uploaded payment receipt. Please re-upload a clear receipt or contact our staff.";
+  const rawRemarks =
+    issueRemarks ||
+    "We could not verify your uploaded payment receipt. Please re-upload a clear receipt or contact our staff.";
   const safeRemarks = escapeEmailHtml(rawRemarks);
 
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
       There is an issue with the payment verification for your booking <strong>#BK-${bookingId}</strong>${carName ? ` (${escapeEmailHtml(carName)})` : ""}.
     </p>
-    <div style="background-color: #1a1a1a; border-left: 4px solid #f43f5e; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
-      <p style="margin: 0 0 6px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #fb7185; font-weight: 800;">
-        Payment Verification Remarks
-      </p>
-      <p style="margin: 0; color: #ffffff; font-size: 14px;">${safeRemarks}</p>
-    </div>
-    <p style="color: #cccccc; font-size: 13px;">
-      Please contact our team immediately at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong> or check your booking dashboard to resolve this and avoid reservation delays.
+    ${buildCalloutBox({
+      title: "Payment Verification Remarks",
+      tone: "danger",
+      bodyHtml: `<p style="margin: 0;">${safeRemarks}</p>`,
+    })}
+    <p class="ic-body" style="color: #334155; font-size: 13px; margin: 16px 0 0 0;">
+      Please contact our team immediately at <strong class="ic-heading" style="color: #0F172A;">${SUPPORT_NUMBERS}</strong> or check your booking dashboard to resolve this and avoid reservation delays.
     </p>
     ${emailButton({ href: dashboardUrl, label: "View Booking Details" })}
   `;
   return {
     subject: `InstaCar — Payment Verification Issue on Booking #BK-${bookingId}`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Payment Verification Issue",
       subheading: `Action Required • #BK-${bookingId}`,
       content,
@@ -997,7 +1427,7 @@ export function buildBookingUpdatedEmail({
   fulfillmentType,
   totalPrice,
   changeSummary,
-  dashboardUrl = "https://www.instacarbookings.com/user/mybookings",
+  dashboardUrl = siteUrl("/user/mybookings"),
 }: {
   name: string;
   bookingId: number;
@@ -1013,43 +1443,289 @@ export function buildBookingUpdatedEmail({
   dashboardUrl?: string;
 }) {
   const safeName = escapeEmailHtml(name || "Valued Customer");
-  const safeCar = escapeEmailHtml(carName || "Vehicle");
   const scheduleStart = pickupTime ? `${startDate} • ${pickupTime}` : startDate;
   const scheduleEnd = returnTime ? `${endDate} • ${returnTime}` : endDate;
   const formattedTotal =
-    totalPrice !== undefined && totalPrice !== null
-      ? Number(totalPrice).toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })
-      : null;
+    totalPrice !== undefined && totalPrice !== null ? formatPhp(totalPrice) : null;
+
+  const rows: EmailKeyValueRow[] = [
+    { label: "Booking ID", value: `#BK-${bookingId}`, accent: "gold" },
+    { label: "Status", value: buildStatusPill("Rescheduled", "rescheduled"), isHtml: true },
+  ];
+  if (previousCarName && previousCarName !== carName) {
+    rows.push({ label: "Previous Vehicle", value: previousCarName });
+  }
+  rows.push({ label: "Vehicle", value: carName || "Vehicle" });
+  rows.push({ label: "Pick-up", value: scheduleStart });
+  rows.push({ label: "Return", value: scheduleEnd });
+  if (fulfillmentType) {
+    rows.push({ label: "Fulfillment", value: fulfillmentType });
+  }
+  if (changeSummary) {
+    rows.push({ label: "Summary", value: changeSummary });
+  }
 
   const content = `
-    <p style="font-size: 18px; margin: 0 0 14px 0; color: #ffffff;">Hello <strong>${safeName}</strong>,</p>
-    <p style="color: #cccccc; margin: 0 0 18px 0;">
-      Your reservation <strong style="color: #ffcc00;">#BK-${bookingId}</strong> has been updated with revised schedule or vehicle details.
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeName}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      Your reservation <strong>#BK-${bookingId}</strong> has been updated with revised schedule or vehicle details.
     </p>
-    <div style="background-color: #1a1a1a; border-left: 4px solid #ffcc00; border-radius: 12px; padding: 18px 20px; margin: 20px 0;">
-      ${previousCarName && previousCarName !== carName ? `<p style="margin: 4px 0; color: #999999; font-size: 13px;"><strong>Previous Vehicle:</strong> ${escapeEmailHtml(previousCarName)}</p>` : ""}
-      <p style="margin: 4px 0; color: #ffcc00; font-weight: 800; font-size: 14px;"><strong>Vehicle:</strong> ${safeCar}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Pick-up:</strong> ${escapeEmailHtml(scheduleStart)}</p>
-      <p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Return:</strong> ${escapeEmailHtml(scheduleEnd)}</p>
-      ${fulfillmentType ? `<p style="margin: 4px 0; color: #dddddd; font-size: 13px;"><strong>Fulfillment:</strong> ${escapeEmailHtml(fulfillmentType)}</p>` : ""}
-      ${formattedTotal !== null ? `<p style="margin: 6px 0 0 0; color: #ffffff; font-size: 14px;"><strong>Updated Total:</strong> ₱${formattedTotal}</p>` : ""}
-      ${changeSummary ? `<p style="margin: 8px 0 0 0; color: #cccccc; font-size: 12px;"><strong>Summary:</strong> ${escapeEmailHtml(changeSummary)}</p>` : ""}
-    </div>
-    <p style="color: #cccccc; font-size: 13px;">
-      If you have any questions about these changes, please contact us at <strong style="color: #ffcc00;">${SUPPORT_NUMBERS}</strong>.
+    ${buildKeyValueCard(rows, {
+      totalRow:
+        formattedTotal !== null
+          ? { label: "Updated Total", value: `₱${formattedTotal}` }
+          : undefined,
+    })}
+    <p class="ic-body" style="color: #334155; font-size: 13px; margin: 16px 0 0 0;">
+      If you have any questions about these changes, please contact us at <strong class="ic-heading" style="color: #0F172A;">${SUPPORT_NUMBERS}</strong>.
     </p>
     ${emailButton({ href: dashboardUrl, label: "Review Updated Booking" })}
   `;
   return {
     subject: `InstaCar — Booking #BK-${bookingId} Schedule / Vehicle Updated`,
-    html: emailWrapper({
+    html: buildInstaCarEmailLayout({
       heading: "Booking Updated",
       subheading: `Reference #BK-${bookingId} • Revised Details`,
       content,
     }),
     text: `Hello ${name || "Valued Customer"}, your booking #BK-${bookingId} has been updated. Vehicle: ${carName}. Schedule: ${scheduleStart} to ${scheduleEnd}.${formattedTotal !== null ? ` Updated Total: PHP ${formattedTotal}.` : ""} Contact ${SUPPORT_NUMBERS} for questions.`,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Admin Review Submission Alert                                              */
+/* -------------------------------------------------------------------------- */
+
+export function buildReviewSubmittedAdminEmail({
+  bookingId,
+  title,
+  text,
+  rating,
+  adminUrl = siteUrl("/admin/review_list"),
+}: {
+  bookingId: number;
+  title: string;
+  text: string;
+  rating: number;
+  adminUrl?: string;
+}) {
+  const safeTitle = escapeEmailHtml(title);
+  const safeText = escapeEmailHtml(text);
+
+  const rows: EmailKeyValueRow[] = [
+    { label: "Booking ID", value: `#BK-${bookingId}`, accent: "gold" },
+    { label: "Rating", value: `${rating} / 5`, accent: "gold" },
+    { label: "Review Title", value: title },
+  ];
+
+  const content = `
+    <p class="ic-heading" style="font-size: 17px; font-weight: 700; margin: 0 0 12px 0; color: #0F172A;">New Customer Review Submitted</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      A customer submitted a review for booking <strong>#BK-${bookingId}</strong> and is awaiting moderation.
+    </p>
+    ${buildKeyValueCard(rows)}
+    ${buildCalloutBox({
+      title: safeTitle || "Review Comment",
+      tone: "gold",
+      bodyHtml: `<p style="margin: 0; white-space: pre-wrap;">${safeText}</p>`,
+    })}
+    ${emailButton({ href: adminUrl, label: "Open Review Panel" })}
+  `;
+
+  return {
+    subject: `New review submitted (booking #${bookingId})`,
+    html: buildInstaCarEmailLayout({
+      heading: "New Customer Review",
+      subheading: `Booking #BK-${bookingId} • Rating ${rating}/5`,
+      content,
+    }),
+    text: `New review submitted for booking #${bookingId}\nTitle: ${title}\nRating: ${rating}/5\n\n${text}\n\nOpen review panel: ${adminUrl}`,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Operator Booking Lifecycle Notification                                    */
+/* -------------------------------------------------------------------------- */
+
+export type OperatorBookingLifecycleStage =
+  | "booked"
+  | "confirmed"
+  | "ongoing"
+  | "completed"
+  | "cancelled"
+  | "rescheduled";
+
+export interface OperatorBookingLifecycleEmailParams {
+  stage: OperatorBookingLifecycleStage;
+  operatorName?: string | null;
+  bookingId: number;
+  carName: string;
+  plateNumber?: string | null;
+  branchName?: string | null;
+  customerName: string;
+  startDate: string;
+  endDate: string;
+  pickupTime?: string | null;
+  returnTime?: string | null;
+  actualReturnTimestamp?: string | null;
+  fulfillmentType?: string | null;
+  cancellationReason?: string | null;
+  changeSummary?: string | null;
+  bookingUrl?: string;
+}
+
+const OPERATOR_STAGE_CONFIG: Record<
+  OperatorBookingLifecycleStage,
+  {
+    pillLabel: string;
+    heading: string;
+    subjectPrefix: string;
+    summaryLead: string;
+  }
+> = {
+  booked: {
+    pillLabel: "Booked",
+    heading: "New Booking Alert",
+    subjectPrefix: "New Booking Alert",
+    summaryLead: "A new booking has been placed for one of your fleet vehicles.",
+  },
+  confirmed: {
+    pillLabel: "Confirmed",
+    heading: "Booking Confirmed",
+    subjectPrefix: "Booking Confirmed",
+    summaryLead: "This reservation has been confirmed and scheduled for dispatch.",
+  },
+  ongoing: {
+    pillLabel: "Ongoing",
+    heading: "Trip Started",
+    subjectPrefix: "Trip Started",
+    summaryLead: "The vehicle has been released to the customer and the trip is now underway.",
+  },
+  completed: {
+    pillLabel: "Completed",
+    heading: "Trip Completed & Car Returned",
+    subjectPrefix: "Trip Completed & Car Returned",
+    summaryLead: "The customer has returned the vehicle and the trip has been marked completed.",
+  },
+  cancelled: {
+    pillLabel: "Cancelled",
+    heading: "Booking Cancelled",
+    subjectPrefix: "Booking Cancelled",
+    summaryLead: "This booking has been cancelled and the vehicle schedule has been released.",
+  },
+  rescheduled: {
+    pillLabel: "Rescheduled",
+    heading: "Booking Schedule Updated",
+    subjectPrefix: "Booking Schedule Updated",
+    summaryLead: "The schedule or assignment for this booking has been updated.",
+  },
+};
+
+export function buildOperatorBookingLifecycleEmail({
+  stage,
+  operatorName,
+  bookingId,
+  carName,
+  plateNumber,
+  branchName,
+  customerName,
+  startDate,
+  endDate,
+  pickupTime,
+  returnTime,
+  actualReturnTimestamp,
+  fulfillmentType,
+  cancellationReason,
+  changeSummary,
+  bookingUrl = siteUrl("/operator/bookings"),
+}: OperatorBookingLifecycleEmailParams) {
+  const cfg = OPERATOR_STAGE_CONFIG[stage];
+  const rawOperator = operatorName || "Partner Operator";
+  const safeOperator = escapeEmailHtml(rawOperator);
+  const cleanCar = (carName || "Vehicle").trim();
+  const cleanPlate = (plateNumber ?? "").trim();
+  const vehicleTitle = cleanPlate ? `${cleanCar} (${cleanPlate})` : cleanCar;
+  const pickupSchedule = pickupTime ? `${startDate} • ${pickupTime}` : startDate;
+  const returnSchedule = returnTime ? `${endDate} • ${returnTime}` : endDate;
+
+  const subject = `[InstaCar] ${cfg.subjectPrefix} — ${vehicleTitle} (#${bookingId})`;
+
+  const rows: EmailKeyValueRow[] = [
+    { label: "Status", value: buildStatusPill(cfg.pillLabel, stage), isHtml: true },
+    { label: "Booking ID", value: `#${bookingId}`, accent: "gold" },
+    { label: "Vehicle & Plate", value: vehicleTitle },
+    { label: "Branch", value: (branchName || "").trim() || "Main Branch" },
+    { label: "Customer Name", value: customerName || "Customer" },
+    { label: "Pickup Date & Time", value: pickupSchedule },
+    { label: "Return Date & Time", value: returnSchedule },
+  ];
+
+  if (fulfillmentType) {
+    rows.push({ label: "Fulfillment", value: fulfillmentType });
+  }
+
+  if (stage === "completed") {
+    rows.push({
+      label: "Actual Return",
+      value: (actualReturnTimestamp || "").trim() || returnSchedule,
+      accent: "success",
+    });
+  }
+
+  const extraCallout =
+    stage === "cancelled" && cancellationReason
+      ? buildCalloutBox({
+          title: "Cancellation Reason",
+          tone: "danger",
+          bodyHtml: `<p style="margin: 0;">${escapeEmailHtml(cancellationReason)}</p>`,
+        })
+      : stage === "rescheduled" && changeSummary
+        ? buildCalloutBox({
+            title: "Schedule Update Summary",
+            tone: "info",
+            bodyHtml: `<p style="margin: 0;">${escapeEmailHtml(changeSummary)}</p>`,
+          })
+        : "";
+
+  const content = `
+    <p class="ic-heading" style="font-size: 17px; margin: 0 0 12px 0; color: #0F172A;">Hello <strong>${safeOperator}</strong>,</p>
+    <p class="ic-body" style="color: #334155; margin: 0 0 16px 0;">
+      ${escapeEmailHtml(cfg.summaryLead)}
+    </p>
+    ${buildKeyValueCard(rows)}
+    ${extraCallout}
+    ${emailButton({ href: bookingUrl, label: "View Operator Bookings" })}
+  `;
+
+  return {
+    subject,
+    html: buildInstaCarEmailLayout({
+      heading: cfg.heading,
+      subheading: `${vehicleTitle} • Booking #${bookingId}`,
+      content,
+    }),
+    text: [
+      `Hello ${rawOperator},`,
+      "",
+      `${cfg.heading} — ${vehicleTitle} (#${bookingId})`,
+      `Status: ${cfg.pillLabel}`,
+      `Branch: ${(branchName || "").trim() || "Main Branch"}`,
+      `Customer: ${customerName || "Customer"}`,
+      `Pickup: ${pickupSchedule}`,
+      `Return: ${returnSchedule}`,
+      stage === "completed"
+        ? `Actual Return: ${(actualReturnTimestamp || "").trim() || returnSchedule}`
+        : null,
+      stage === "cancelled" && cancellationReason
+        ? `Reason: ${cancellationReason}`
+        : null,
+      stage === "rescheduled" && changeSummary
+        ? `Summary: ${changeSummary}`
+        : null,
+      "",
+      `View booking: ${bookingUrl}`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n"),
   };
 }

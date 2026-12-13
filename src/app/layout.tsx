@@ -21,7 +21,11 @@ const inter = Inter({
   display: "swap",
 });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.instacarbookings.com";
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL &&
+  !process.env.NEXT_PUBLIC_SITE_URL.includes("instacar.vercel.app")
+    ? process.env.NEXT_PUBLIC_SITE_URL.replace("https://www.instacarbookings.com", "https://instacarbookings.com")
+    : "https://instacarbookings.com";
 const SITE_NAME = "InstaCar";
 const SHORT_DESCRIPTION = "Rent a car easily in the Philippines with flexible 10, 12, or 24-hour tiers, pickup, or delivery options.";
 const FULL_DESCRIPTION = "InstaCar — a premier car rental service in the Philippines offering flexible 10-hour, 12-hour, and 24-hour rental tiers with convenient pickup or doorstep delivery.";
