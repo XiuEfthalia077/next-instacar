@@ -17,6 +17,11 @@ import {
 import Link from "next/link";
 
 import { connection } from "next/server";
+import { DashboardQuickAvailabilitySearch } from "@/components/booking/dashboard-quick-availability-search";
+import type {
+  ManualCarOption,
+  ManualCustomerOption,
+} from "@/components/admin/manual-booking-dialog";
 import { Flash } from "@/components/common/flash";
 import { Money } from "@/components/common/money";
 import { PageHeader } from "@/components/common/page-header";
@@ -26,13 +31,15 @@ import { StatCard } from "@/components/common/stat-card";
 import { StatusBadge } from "@/components/common/status-badge";
 import { getSupabase, requireRole } from "@/lib/auth";
 import { listBranches } from "@/lib/data/cars";
+import { OPEN_BOOKING_STATUSES } from "@/lib/data/legacy-status";
 import { branchFilter, fetchRows } from "@/lib/data/scope";
 import { bookingsNeedingAttention, recentBookings, actionCheckList } from "@/lib/data/bookings";
 import { NeedsAttentionPanel } from "@/components/dashboard/needs-attention-panel";
 import { ActionCheckCard } from "@/components/dashboard/action-check-card";
 import { adminDashboardStats, type AdminDashboardStats } from "@/lib/data/misc";
-import { formatDate, formatTime, manilaLongToday } from "@/lib/datetime";
+import { addDays, formatDate, formatTime, manilaLongToday, manilaToday } from "@/lib/datetime";
 import { readFlash } from "@/lib/flash";
+import { getAdminClient } from "@/lib/supabase-admin";
 import type { AppSession } from "@/lib/types";
 
 /** Legacy `formatNumberShort()` — 1.2M / 18.4k / 950. */
@@ -71,6 +78,123 @@ async function UnreadMessagesBadge({
     <span className="ml-1 inline-flex size-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-extrabold text-white">
       {stats.unreadMessages}
     </span>
+  );
+}
+
+async function QuickAvailabilitySection({
+  session,
+  day,
+}: {
+  session: AppSession;
+  day: string;
+}) {
+  const supabase = await getSupabase();
+  const scopedBranch = branchFilter(session);
+
+  let carQuery = supabase
+    .from("cars")
+    .select(
+      "id, brand, model, plate_number, type, price_10_hours, price_12_hours, price_24_hours, ext_price_1_6, ext_price_7_10, ext_price_11_12, ext_price_13_24",
+    )
+    .neq("status", "Maintenance")
+    .order("brand", { ascending: true });
+
+  if (scopedBranch !== null) {
+    carQuery = carQuery.eq("branch_id", scopedBranch);
+  }
+
+  const [customers, carRows, branches] = await Promise.all([
+    fetchRows<{ id: number; name: string | null; email?: string | null }>(
+      supabase
+        .from("users")
+        .select("id, name, email")
+        .eq("role", "user")
+        .order("name", { ascending: true }),
+    ),
+    fetchRows<Omit<ManualCarOption, "busySlots">>(carQuery),
+    listBranches(),
+  ]);
+
+  const carIds = carRows.map((car) => car.id);
+  const availabilityDb = getAdminClient() ?? supabase;
+
+  const [busyRows, schedRows] = await Promise.all([
+    carIds.length
+      ? fetchRows<{
+          car_id: number | null;
+          start_date: string | null;
+          end_date: string | null;
+          pickup_time: string | null;
+          return_time: string | null;
+        }>(
+          availabilityDb
+            .from("bookings")
+            .select("car_id, start_date, end_date, pickup_time, return_time")
+            .in("car_id", carIds)
+            .in("status", OPEN_BOOKING_STATUSES),
+        )
+      : [],
+    carIds.length
+      ? fetchRows<{
+          car_id: number;
+          start_date: string;
+          end_date: string;
+          start_time?: string | null;
+          end_time?: string | null;
+        }>(
+          availabilityDb
+            .from("car_schedules")
+            .select("car_id, start_date, end_date, start_time, end_time")
+            .in("car_id", carIds),
+        )
+      : [],
+  ]);
+
+  const busyByCar = new Map<number, { start: string; end: string }[]>();
+  for (const busy of busyRows) {
+    if (busy.car_id == null || !busy.start_date || !busy.end_date) continue;
+    const list = busyByCar.get(busy.car_id) ?? [];
+    list.push({
+      start: `${busy.start_date}T${busy.pickup_time ?? "00:00:00"}`,
+      end: `${busy.end_date}T${busy.return_time ?? "23:59:59"}`,
+    });
+    busyByCar.set(busy.car_id, list);
+  }
+  for (const sched of schedRows) {
+    if (sched.car_id == null || !sched.start_date || !sched.end_date) continue;
+    const list = busyByCar.get(sched.car_id) ?? [];
+    list.push({
+      start: `${sched.start_date}T${sched.start_time ?? "00:00:00"}`,
+      end: `${sched.end_date}T${sched.end_time ?? "23:59:59"}`,
+    });
+    busyByCar.set(sched.car_id, list);
+  }
+
+  const manualCars: ManualCarOption[] = carRows.map((car) => ({
+    ...car,
+    busySlots: busyByCar.get(car.id) ?? [],
+  }));
+
+  const customerOptions: ManualCustomerOption[] = customers.map((c) => ({
+    id: c.id,
+    name: c.name ?? "Unnamed customer",
+    email: c.email ?? null,
+  }));
+
+  const branchLabel =
+    scopedBranch === null
+      ? "All Branches"
+      : (branches.find((b) => b.id === scopedBranch)?.name ?? "Branch");
+
+  return (
+    <DashboardQuickAvailabilitySearch
+      branchId={scopedBranch}
+      branchLabel={branchLabel}
+      customers={customerOptions}
+      cars={manualCars}
+      defaultStartDate={day}
+      defaultEndDate={addDays(day, 1)}
+    />
   );
 }
 
@@ -433,6 +557,7 @@ export default async function AdminDashboardPage({
   const flash = readFlash(params);
 
   const statsPromise = adminDashboardStats(session);
+  const day = manilaToday();
 
   return (
     <>
@@ -483,6 +608,15 @@ export default async function AdminDashboardPage({
           <ShieldLock className="hidden size-32 shrink-0 text-white/15 md:block" />
         </div>
       </section>
+
+      {/* Quick Availability Inquiry Search */}
+      <Suspense
+        fallback={
+          <div className="mb-4 sm:mb-6 h-44 w-full animate-pulse rounded-3xl border border-border bg-card/60" />
+        }
+      >
+        <QuickAvailabilitySection session={session} day={day} />
+      </Suspense>
 
       {/* Needs Attention Alert Panel for Overdue Releases / Returns */}
       <Suspense

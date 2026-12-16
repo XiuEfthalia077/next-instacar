@@ -1,7 +1,13 @@
+import { Suspense } from "react";
 import { CalendarDays, ClipboardCheck, ClipboardList, Clock, KeyRound, TriangleAlert, Truck } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 
+import { DashboardQuickAvailabilitySearch } from "@/components/booking/dashboard-quick-availability-search";
+import type {
+  ManualCarOption,
+  ManualCustomerOption,
+} from "@/components/admin/manual-booking-dialog";
 import { Flash } from "@/components/common/flash";
 import { PageHeader } from "@/components/common/page-header";
 import { SectionCard } from "@/components/common/section-card";
@@ -9,12 +15,134 @@ import { StatCard } from "@/components/common/stat-card";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/common/empty-state";
 import { Money } from "@/components/common/money";
-import { requireRole } from "@/lib/auth";
+import { getSupabase, requireRole } from "@/lib/auth";
 import { bookingCounters, bookingsNeedingAttention, recentBookings, actionCheckList } from "@/lib/data/bookings";
+import { listBranches } from "@/lib/data/cars";
+import { OPEN_BOOKING_STATUSES } from "@/lib/data/legacy-status";
+import { branchFilter, fetchRows } from "@/lib/data/scope";
 import { NeedsAttentionPanel } from "@/components/dashboard/needs-attention-panel";
 import { ActionCheckCard } from "@/components/dashboard/action-check-card";
-import { formatDate, manilaLongToday, manilaToday } from "@/lib/datetime";
+import { addDays, formatDate, manilaLongToday, manilaToday } from "@/lib/datetime";
 import { readFlash } from "@/lib/flash";
+import { getAdminClient } from "@/lib/supabase-admin";
+import type { AppSession } from "@/lib/types";
+
+async function QuickAvailabilitySection({
+  session,
+  day,
+}: {
+  session: AppSession;
+  day: string;
+}) {
+  const supabase = await getSupabase();
+  const scopedBranch = branchFilter(session);
+
+  let carQuery = supabase
+    .from("cars")
+    .select(
+      "id, brand, model, plate_number, type, price_10_hours, price_12_hours, price_24_hours, ext_price_1_6, ext_price_7_10, ext_price_11_12, ext_price_13_24",
+    )
+    .neq("status", "Maintenance")
+    .order("brand", { ascending: true });
+
+  if (scopedBranch !== null) {
+    carQuery = carQuery.eq("branch_id", scopedBranch);
+  }
+
+  const [customers, carRows, branches] = await Promise.all([
+    fetchRows<{ id: number; name: string | null; email?: string | null }>(
+      supabase
+        .from("users")
+        .select("id, name, email")
+        .eq("role", "user")
+        .order("name", { ascending: true }),
+    ),
+    fetchRows<Omit<ManualCarOption, "busySlots">>(carQuery),
+    listBranches(),
+  ]);
+
+  const carIds = carRows.map((car) => car.id);
+  const availabilityDb = getAdminClient() ?? supabase;
+
+  const [busyRows, schedRows] = await Promise.all([
+    carIds.length
+      ? fetchRows<{
+          car_id: number | null;
+          start_date: string | null;
+          end_date: string | null;
+          pickup_time: string | null;
+          return_time: string | null;
+        }>(
+          availabilityDb
+            .from("bookings")
+            .select("car_id, start_date, end_date, pickup_time, return_time")
+            .in("car_id", carIds)
+            .in("status", OPEN_BOOKING_STATUSES),
+        )
+      : [],
+    carIds.length
+      ? fetchRows<{
+          car_id: number;
+          start_date: string;
+          end_date: string;
+          start_time?: string | null;
+          end_time?: string | null;
+        }>(
+          availabilityDb
+            .from("car_schedules")
+            .select("car_id, start_date, end_date, start_time, end_time")
+            .in("car_id", carIds),
+        )
+      : [],
+  ]);
+
+  const busyByCar = new Map<number, { start: string; end: string }[]>();
+  for (const busy of busyRows) {
+    if (busy.car_id == null || !busy.start_date || !busy.end_date) continue;
+    const list = busyByCar.get(busy.car_id) ?? [];
+    list.push({
+      start: `${busy.start_date}T${busy.pickup_time ?? "00:00:00"}`,
+      end: `${busy.end_date}T${busy.return_time ?? "23:59:59"}`,
+    });
+    busyByCar.set(busy.car_id, list);
+  }
+  for (const sched of schedRows) {
+    if (sched.car_id == null || !sched.start_date || !sched.end_date) continue;
+    const list = busyByCar.get(sched.car_id) ?? [];
+    list.push({
+      start: `${sched.start_date}T${sched.start_time ?? "00:00:00"}`,
+      end: `${sched.end_date}T${sched.end_time ?? "23:59:59"}`,
+    });
+    busyByCar.set(sched.car_id, list);
+  }
+
+  const manualCars: ManualCarOption[] = carRows.map((car) => ({
+    ...car,
+    busySlots: busyByCar.get(car.id) ?? [],
+  }));
+
+  const customerOptions: ManualCustomerOption[] = customers.map((c) => ({
+    id: c.id,
+    name: c.name ?? "Unnamed customer",
+    email: c.email ?? null,
+  }));
+
+  const branchLabel =
+    scopedBranch === null
+      ? "All Branches"
+      : (branches.find((b) => b.id === scopedBranch)?.name ?? null);
+
+  return (
+    <DashboardQuickAvailabilitySearch
+      branchId={scopedBranch}
+      branchLabel={branchLabel}
+      customers={customerOptions}
+      cars={manualCars}
+      defaultStartDate={day}
+      defaultEndDate={addDays(day, 1)}
+    />
+  );
+}
 
 /**
  * Staff dashboard — port of `car-rental/pages/staff/dashboard.php`.
@@ -78,6 +206,15 @@ export default async function StaffDashboardPage({
           <ClipboardCheck className="hidden size-32 shrink-0 text-white/15 md:block" />
         </div>
       </section>
+
+      {/* Quick Availability Inquiry Search */}
+      <Suspense
+        fallback={
+          <div className="mb-4 h-44 w-full animate-pulse rounded-3xl border border-border bg-card/60" />
+        }
+      >
+        <QuickAvailabilitySection session={session} day={day} />
+      </Suspense>
 
       {/* Needs Attention Alert Panel for Overdue Releases / Returns */}
       <NeedsAttentionPanel initialItems={attentionItems} />

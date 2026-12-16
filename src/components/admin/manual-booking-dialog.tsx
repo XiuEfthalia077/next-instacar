@@ -100,6 +100,37 @@ function carLabel(car: ManualCarOption) {
   return `${name} (${car.plate_number ?? "no plate"})`;
 }
 
+function normalizeTimeHHMM(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  const match = value.trim().match(/^(\d{2}:\d{2})/);
+  return match ? match[1] : undefined;
+}
+
+function resolveDurationMode(pickupVal: string, returnVal: string): DurationMode {
+  if (!pickupVal || !returnVal) return "custom";
+  const start = new Date(pickupVal).getTime();
+  const end = new Date(returnVal).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return "custom";
+  const diffHours = (end - start) / 3_600_000;
+  if (Math.abs(diffHours - 10) < 0.01) return 10;
+  if (Math.abs(diffHours - 24) < 0.01) return 24;
+  return "custom";
+}
+
+export type ManualBookingDialogProps = {
+  customers: ManualCustomerOption[];
+  cars: ManualCarOption[];
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+  initialCarId?: string | number;
+  initialPickupDate?: string;
+  initialPickupTime?: string;
+  initialReturnDate?: string;
+  initialReturnTime?: string;
+  onBookingSaved?: () => void;
+};
+
 /**
  * "Create Walk-in Booking" dialog — port of `#manualBookingModal` from
  * `bookings_manual.php`, including the client-side tier calculator and the
@@ -111,13 +142,13 @@ export function ManualBookingDialog({
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
   hideTrigger = false,
-}: {
-  customers: ManualCustomerOption[];
-  cars: ManualCarOption[];
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  hideTrigger?: boolean;
-}) {
+  initialCarId,
+  initialPickupDate,
+  initialPickupTime,
+  initialReturnDate,
+  initialReturnTime,
+  onBookingSaved,
+}: ManualBookingDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const setOpen = useCallback(
@@ -133,16 +164,33 @@ export function ManualBookingDialog({
   const [guestEmail, setGuestEmail] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [pickup, setPickup] = useState(() => {
+    if (initialPickupDate) {
+      return `${initialPickupDate.trim()}T${normalizeTimeHHMM(initialPickupTime) ?? "10:00"}`;
+    }
     if (!controlledOpen) return "";
     return toDateTimeInput(new Date());
   });
   const [returnAt, setReturnAt] = useState(() => {
+    if (initialReturnDate) {
+      return `${initialReturnDate.trim()}T${normalizeTimeHHMM(initialReturnTime) ?? "10:00"}`;
+    }
     if (!controlledOpen) return "";
     return toDateTimeInput(new Date(Date.now() + 10 * 3_600_000));
   });
-  const [durationMode, setDurationMode] = useState<DurationMode>("custom");
+  const [durationMode, setDurationMode] = useState<DurationMode>(() => {
+    if (initialPickupDate && initialReturnDate) {
+      const p = `${initialPickupDate.trim()}T${normalizeTimeHHMM(initialPickupTime) ?? "10:00"}`;
+      const r = `${initialReturnDate.trim()}T${normalizeTimeHHMM(initialReturnTime) ?? "10:00"}`;
+      return resolveDurationMode(p, r);
+    }
+    return "custom";
+  });
   const [typeFilter, setTypeFilter] = useState("");
-  const [carId, setCarId] = useState("");
+  const [carId, setCarId] = useState(() =>
+    initialCarId !== undefined && initialCarId !== null && String(initialCarId) !== ""
+      ? String(initialCarId)
+      : "",
+  );
   const [deliveryFee, setDeliveryFee] = useState("0");
   const [pickupFee, setPickupFee] = useState("0");
   const [discount, setDiscount] = useState("0");
@@ -240,28 +288,36 @@ export function ManualBookingDialog({
       setOpen(false);
       setIsSubmitting(false);
       handleResetForm();
+      onBookingSaved?.();
       router.refresh();
     } else if (searchParams.get("error")) {
       setIsSubmitting(false);
     }
-  }, [searchParams, router, setOpen, handleResetForm]);
+  }, [searchParams, router, setOpen, handleResetForm, onBookingSaved]);
 
-  // Restore draft from localStorage on initial render
+  // Restore draft from localStorage on initial render (respecting initial* prefill props if open)
   useEffect(() => {
     try {
       const saved = localStorage.getItem(DRAFT_KEY);
       if (saved) {
         const d = JSON.parse(saved);
+        const hasPrefillPickup = open && Boolean(initialPickupDate?.trim() || normalizeTimeHHMM(initialPickupTime));
+        const hasPrefillReturn = open && Boolean(initialReturnDate?.trim() || normalizeTimeHHMM(initialReturnTime));
+        const hasPrefillCar =
+          open && initialCarId !== undefined && initialCarId !== null && String(initialCarId) !== "";
+
         if (d.customerType) setCustomerType(d.customerType);
         if (d.userId) setUserId(d.userId);
         if (d.guestName) setGuestName(d.guestName);
         if (d.guestEmail) setGuestEmail(d.guestEmail);
         if (d.guestPhone) setGuestPhone(d.guestPhone);
-        if (d.pickup) setPickup(d.pickup);
-        if (d.returnAt) setReturnAt(d.returnAt);
-        if (d.durationMode) setDurationMode(d.durationMode);
-        if (d.typeFilter) setTypeFilter(d.typeFilter);
-        if (d.carId) setCarId(d.carId);
+        if (d.pickup && !hasPrefillPickup) setPickup(d.pickup);
+        if (d.returnAt && !hasPrefillReturn) setReturnAt(d.returnAt);
+        if (d.durationMode && !hasPrefillPickup && !hasPrefillReturn) {
+          setDurationMode(d.durationMode);
+        }
+        if (d.typeFilter && !hasPrefillCar) setTypeFilter(d.typeFilter);
+        if (d.carId && !hasPrefillCar) setCarId(d.carId);
         if (d.fulfillmentType) setFulfillmentType(d.fulfillmentType);
         if (d.deliveryAddress) setDeliveryAddress(d.deliveryAddress);
         if (d.returnAddress) setReturnAddress(d.returnAddress);
@@ -272,7 +328,60 @@ export function ManualBookingDialog({
         if (d.remarks) setRemarks(d.remarks);
       }
     } catch {}
+    // Only run draft restore on initial mount; initial* prefill overrides on open transitions below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const defaultTime = useMemo(() => getCurrentTime24(), []);
+  const todayStr = useMemo(() => {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Manila",
+    }).format(new Date());
+  }, []);
+
+  // Apply initial* prefill props whenever `open` transitions to `true`
+  // (taking priority over stale draft or previous state).
+  const [prevOpenForPrefill, setPrevOpenForPrefill] = useState(open);
+  if (open !== prevOpenForPrefill) {
+    setPrevOpenForPrefill(open);
+    if (open) {
+      const hasInitialCar =
+        initialCarId !== undefined && initialCarId !== null && String(initialCarId) !== "";
+      const normPickupTime = normalizeTimeHHMM(initialPickupTime);
+      const normReturnTime = normalizeTimeHHMM(initialReturnTime);
+      const hasInitialPickup = Boolean(initialPickupDate?.trim() || normPickupTime);
+      const hasInitialReturn = Boolean(initialReturnDate?.trim() || normReturnTime);
+
+      if (hasInitialCar || hasInitialPickup || hasInitialReturn) {
+        const nextPickup = hasInitialPickup
+          ? `${initialPickupDate?.trim() || (pickup ? pickup.slice(0, 10) : todayStr)}T${
+              normPickupTime || (pickup.length >= 16 ? pickup.slice(11, 16) : defaultTime)
+            }`
+          : pickup;
+
+        const nextReturn = hasInitialReturn
+          ? `${
+              initialReturnDate?.trim() ||
+              initialPickupDate?.trim() ||
+              (returnAt ? returnAt.slice(0, 10) : todayStr)
+            }T${
+              normReturnTime || (returnAt.length >= 16 ? returnAt.slice(11, 16) : defaultTime)
+            }`
+          : returnAt;
+
+        if (hasInitialPickup) setPickup(nextPickup);
+        if (hasInitialReturn) setReturnAt(nextReturn);
+        if (hasInitialPickup || hasInitialReturn) {
+          setDurationMode(resolveDurationMode(nextPickup, nextReturn));
+        }
+        if (hasInitialCar) {
+          setTypeFilter("");
+          setCarId(String(initialCarId));
+          setOverrideConflict(false);
+        }
+      }
+    }
+  }
 
   // Persist draft to localStorage whenever fields change
   useEffect(() => {
@@ -376,7 +485,6 @@ export function ManualBookingDialog({
     [cars],
   );
 
-  const defaultTime = useMemo(() => getCurrentTime24(), []);
   const pickupDate = pickup ? pickup.slice(0, 10) : "";
   const pickupTime = pickup && pickup.length >= 16 ? pickup.slice(11, 16) : defaultTime;
   const returnDate = returnAt ? returnAt.slice(0, 10) : "";
@@ -537,12 +645,6 @@ export function ManualBookingDialog({
   const totalPrice = Math.max(0, subtotal - discountValue);
   const balance = Math.max(0, totalPrice - downPaymentValue);
 
-  const todayStr = useMemo(() => {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Manila",
-    }).format(new Date());
-  }, []);
-
   // A booking is in the past if pickup date or return date is before today in Manila.
   const isPastDate =
     (!!pickupDate && pickupDate < todayStr) ||
@@ -627,6 +729,29 @@ export function ManualBookingDialog({
     }
   };
 
+  const handleFormAction = async (formData: FormData) => {
+    try {
+      await addManualBookingAction(formData);
+      setOpen(false);
+      setIsSubmitting(false);
+      handleResetForm();
+      onBookingSaved?.();
+    } catch (error) {
+      const digest =
+        typeof error === "object" && error !== null && "digest" in error
+          ? String((error as { digest?: unknown }).digest ?? "")
+          : "";
+      if (
+        digest.startsWith("NEXT_REDIRECT") ||
+        digest.startsWith("NEXT_HTTP_ERROR_FALLBACK")
+      ) {
+        throw error;
+      }
+      setIsSubmitting(false);
+      throw error;
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {!hideTrigger ? (
@@ -651,7 +776,7 @@ export function ManualBookingDialog({
 
         <form
           ref={formRef}
-          action={addManualBookingAction}
+          action={handleFormAction}
           onSubmit={(e) => {
             if (isSubmitting) {
               e.preventDefault();
